@@ -169,8 +169,13 @@ def normalize(frames):
     return out
 
 
-def make_apng(video, out_path, fade_n=3):
+def make_apng(video, out_path, fade_n=3, seg=None):
     files = extract(video)
+    if seg is not None:
+        s, e = seg
+        files = [f for i, f in enumerate(files) if s <= i / FPS < e]
+        print(f"分段 {s}~{e}s: 取 {len(files)} 帧")
+    assert files, "该时间段无帧"
     print(f"抽取 {len(files)} 帧 @ {FPS}fps")
     frames = [chroma_key(Image.open(f)) for f in files]
     frames = remove_artifacts(frames)
@@ -179,8 +184,8 @@ def make_apng(video, out_path, fade_n=3):
     print(f"检测动作周期: {period} 帧" if period else "未检测到明显周期")
 
     (start, end), d = find_best_loop(frames, period)
-    tag = f"(={ (end-start)//period }个周期)" if period and (end - start) % period == 0 else ""
-    print(f"循环点: 帧{start}↔帧{end} 差{d:.1f} 保留{end-start+1}帧 {tag}")
+    tag = f"(={(end - start) // period}个周期)" if period and (end - start) % period == 0 else ""
+    print(f"循环点: 帧{start}↔帧{end} 差{d:.1f} 保留{end - start + 1}帧 {tag}")
 
     loop = frames[start:end + 1]
     if d > 6:
@@ -190,11 +195,31 @@ def make_apng(video, out_path, fade_n=3):
     loop = normalize(loop)
     dur = int(1000 / FPS)
     loop[0].save(out_path, save_all=True, append_images=loop[1:], duration=dur, loop=0, disposal=2, optimize=True)
-    print(f"✓ {out_path} ({len(loop)} 帧, {os.path.getsize(out_path)//1024}KB)")
+    print(f"✓ {out_path} ({len(loop)} 帧, {os.path.getsize(out_path) // 1024}KB)")
 
 
 if __name__ == "__main__":
+    # 用法:
+    #   单动画:  python3 process_jimeng.py <video> <输出.apng> [fade帧数]
+    #   多分段:  python3 process_jimeng.py <video> <输出前缀> 动作名=起秒-止秒 ... [fade帧数]
+    #            例: python3 process_jimeng.py v.mp4 out/pig_ walk_left=0-4 walk_right=5-10 3
     video = sys.argv[1]
-    out = sys.argv[2] if len(sys.argv) > 2 else "/tmp/pet_anim.apng"
-    fade = int(sys.argv[3]) if len(sys.argv) > 3 else 3
-    make_apng(video, out, fade)
+    segs = []
+    fade = 3
+    prefix = ""
+    for arg in sys.argv[2:]:
+        if "=" in arg:
+            name, rng = arg.split("=", 1)
+            s, e = rng.split("-")
+            segs.append((name, float(s), float(e)))
+        elif arg.isdigit():
+            fade = int(arg)
+        elif not prefix:
+            prefix = arg
+    if segs:
+        assert prefix, "多分段模式需要输出前缀参数"
+        for name, s, e in segs:
+            make_apng(video, f"{prefix}{name}.apng", fade, seg=(s, e))
+    else:
+        out = sys.argv[2] if len(sys.argv) > 2 else "/tmp/pet_anim.apng"
+        make_apng(video, out, fade)
