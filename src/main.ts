@@ -225,6 +225,34 @@ async function getBounds() {
   };
 }
 
+/* ---- 散步: 走→停→转向→再走 状态机, 移动中只有微幅角度游走, 不瞬时掉头 ---- */
+
+let walkAngle = 0;
+let walkSpeed = 0;
+let restTicks = 0;
+
+function setVelFromAngle() {
+  velX = Math.cos(walkAngle) * walkSpeed;
+  velY = Math.sin(walkAngle) * walkSpeed;
+}
+
+function newDirection(x: number, y: number, bounds: { w: number; h: number }) {
+  // 水平为主的散步: 随机朝左/右 ±50°, 保证明显横向移动
+  const base = Math.random() < 0.5 ? 0 : Math.PI;
+  walkAngle = base + (Math.random() - 0.5) * (Math.PI * 50) / 180;
+  walkSpeed = 0.5 + Math.random() * 0.7;
+  // 靠近边缘时方向偏向屏幕中心
+  const W = 240, H = 240;
+  const nearL = x < 100, nearR = x > bounds.w - W - 100;
+  const nearT = y < 100, nearB = y > bounds.h - H - 100;
+  if (nearL || nearR || nearT || nearB) {
+    const cx = (bounds.w - W) / 2, cy = (bounds.h - H) / 2;
+    const toCenter = Math.atan2(cy - y, cx - x);
+    walkAngle = walkAngle * 0.5 + toCenter * 0.5;
+  }
+  setVelFromAngle();
+}
+
 async function walkStep() {
   const bounds = await getBounds();
   if (!bounds) return;
@@ -234,57 +262,63 @@ async function walkStep() {
   const W = 240;
   const H = 240;
 
+  if (restTicks > 0) {
+    // 停留: 静止播 idle; 最后时刻选好新方向, 下一帧才起步(不闪走路动画)
+    restTicks -= 1;
+    velX = 0;
+    velY = 0;
+    if (restTicks === 0) {
+      newDirection(x, y, bounds);
+    }
+    setAnim("idle");
+    return;
+  }
+
+  // 移动: 微幅角度游走(平滑不掉头)
+  walkAngle += (Math.random() - 0.5) * 0.02;
+  setVelFromAngle();
   x += velX;
   y += velY;
 
-  if (x <= 0) {
-    x = 0;
-    velX = Math.abs(velX);
-    velY = Math.random() < 0.5 ? -Math.abs(velY) : Math.abs(velY);
-  }
-  if (y <= 0) {
-    y = 0;
-    velY = Math.abs(velY);
-  }
-  if (x + W >= bounds.w) {
-    x = bounds.w - W;
-    velX = -Math.abs(velX);
-  }
-  if (y + H >= bounds.h) {
-    y = bounds.h - H;
-    velY = -Math.abs(velY);
+  let resting = false;
+  if (Math.random() < 0.016) {
+    // 随机小憩 1~4 秒
+    restTicks = 25 + Math.floor(Math.random() * 75);
+    resting = true;
+  } else if (x <= 4 || y <= 4 || x + W >= bounds.w - 4 || y + H >= bounds.h - 4) {
+    // 贴边: 停下, 下次出发会被拉向屏幕中心
+    restTicks = 15 + Math.floor(Math.random() * 40);
+    resting = true;
+    x = Math.min(Math.max(x, 4), bounds.w - W - 4);
+    y = Math.min(Math.max(y, 4), bounds.h - H - 4);
   }
 
-  // 动画状态：按水平移动方向播左右走路；发呆(vel=0)播 idle；纯竖直移动保持最近朝向
-  if (velX > 0.05) {
-    lastWalkDir = "walkRight";
-  } else if (velX < -0.05) {
-    lastWalkDir = "walkLeft";
-  }
-  const moving = velX !== 0 || velY !== 0;
-  setAnim(moving ? lastWalkDir : "idle");
-
-  await appWindow.setPosition(new LogicalPosition(Math.round(x), Math.round(y)));
-}
-
-function randomizeDirection() {
-  if (Math.random() < 0.35) {
+  if (resting) {
     velX = 0;
     velY = 0;
+    setAnim("idle");
   } else {
-    const speed = 0.35 + Math.random() * 0.6;
-    const angle = Math.random() * Math.PI * 2;
-    velX = Math.cos(angle) * speed;
-    velY = Math.sin(angle) * speed;
+    // 只在真实水平移动时播走路动画(避免"有动画没移动")
+    if (velX > 0.12) {
+      lastWalkDir = "walkRight";
+    } else if (velX < -0.12) {
+      lastWalkDir = "walkLeft";
+    }
+    setAnim(Math.abs(velX) > 0.12 ? lastWalkDir : "idle");
   }
+
+  await appWindow.setPosition(new LogicalPosition(Math.round(x), Math.round(y)));
 }
 
 function startWalk() {
   if (walking) return;
   walking = true;
-  randomizeDirection();
+  restTicks = 0;
+  const base = Math.random() < 0.5 ? 0 : Math.PI;
+  walkAngle = base + (Math.random() - 0.5) * (Math.PI * 50) / 180;
+  walkSpeed = 0.5 + Math.random() * 0.7;
+  setVelFromAngle();
   walkTimer = window.setInterval(() => {
-    if (Math.random() < 0.05) randomizeDirection();
     if (walkInFlight) return;
     walkInFlight = true;
     walkStep().finally(() => {
