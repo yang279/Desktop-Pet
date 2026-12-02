@@ -1,11 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export type IdleFrequency = "quiet" | "normal" | "chatty";
+
 export interface AIConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
   systemPrompt: string;
   enabled: boolean;
+  idleFrequency: IdleFrequency;
 }
 
 export interface ChatMsg {
@@ -14,6 +17,14 @@ export interface ChatMsg {
 }
 
 const AI_KEY = "ai_config_v1";
+const HISTORY_KEY = "chat_history_v1";
+
+/** 碎碎念间隔(分钟): [下限, 上限] */
+export const FREQ_RANGE: Record<IdleFrequency, [number, number]> = {
+  quiet: [8, 15],
+  normal: [3, 8],
+  chatty: [1, 3],
+};
 
 export const DEFAULT_AI_CONFIG: AIConfig = {
   baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -22,6 +33,7 @@ export const DEFAULT_AI_CONFIG: AIConfig = {
   systemPrompt:
     "你是一只住在用户桌面上的可爱小宠物。性格活泼、粘人、有点小吃货。用简短、口语化、可爱的语气回复，每句话不超过 60 字，可以适度使用 emoji 和颜文字。",
   enabled: false,
+  idleFrequency: "normal",
 };
 
 export function loadAIConfig(): AIConfig {
@@ -36,6 +48,27 @@ export function loadAIConfig(): AIConfig {
 
 export function saveAIConfig(cfg: AIConfig) {
   localStorage.setItem(AI_KEY, JSON.stringify(cfg));
+}
+
+/* ---- 轻量记忆: 对话历史持久化 ---- */
+
+const MAX_HISTORY = 20;
+
+export function loadChatHistory(): ChatMsg[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    if (raw) {
+      const h = JSON.parse(raw) as ChatMsg[];
+      if (Array.isArray(h)) return h.slice(-MAX_HISTORY);
+    }
+  } catch {
+    /* ignore */
+  }
+  return [];
+}
+
+export function saveChatHistory(history: ChatMsg[]) {
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-MAX_HISTORY)));
 }
 
 export function aiReady(cfg: AIConfig): boolean {

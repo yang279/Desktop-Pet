@@ -13,6 +13,9 @@ import {
   chatWithAI,
   aiReady,
   IDLE_TOPICS,
+  FREQ_RANGE,
+  loadChatHistory,
+  saveChatHistory,
   type ChatMsg,
 } from "./ai";
 
@@ -44,7 +47,7 @@ let velY = 0;
 let scaleFactor = 1;
 let downPos: { x: number; y: number } | null = null;
 let aiConfig = loadAIConfig();
-let chatHistory: ChatMsg[] = [];
+let chatHistory: ChatMsg[] = loadChatHistory();
 let speechTimer: number | undefined;
 let idleTimer: number | undefined;
 let walkInFlight = false;
@@ -171,11 +174,12 @@ async function sendChat() {
     return;
   }
   chatHistory.push({ role: "user", content: text });
+
   showSpeech("（思考中…）", true);
   try {
     const reply = await chatWithAI(aiConfig, buildMessages(chatHistory));
     chatHistory.push({ role: "assistant", content: reply });
-    if (chatHistory.length > 20) chatHistory = chatHistory.slice(-20);
+    saveChatHistory(chatHistory);
     showSpeech(reply);
     spawnHearts(1);
   } catch (e) {
@@ -188,7 +192,8 @@ async function sendChat() {
 
 function scheduleIdle() {
   if (idleTimer) clearTimeout(idleTimer);
-  const delay = (3 + Math.random() * 5) * 60 * 1000;
+  const [lo, hi] = FREQ_RANGE[aiConfig.idleFrequency ?? "normal"];
+  const delay = (lo + Math.random() * (hi - lo)) * 60 * 1000;
   idleTimer = window.setTimeout(async () => {
     await doIdle();
     scheduleIdle();

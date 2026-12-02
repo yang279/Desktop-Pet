@@ -1,11 +1,17 @@
 import { emit } from "@tauri-apps/api/event";
 import { pets } from "./pets";
-import { loadAIConfig, saveAIConfig, DEFAULT_AI_CONFIG } from "./ai";
+import { loadAIConfig, saveAIConfig, DEFAULT_AI_CONFIG, type IdleFrequency } from "./ai";
 
 const SIZES = [
   { label: "小", value: 0.7 },
   { label: "中", value: 1.0 },
   { label: "大", value: 1.35 },
+];
+
+const FREQS: { v: IdleFrequency; label: string; hint: string }[] = [
+  { v: "quiet", label: "安静", hint: "8~15 分钟一句" },
+  { v: "normal", label: "正常", hint: "3~8 分钟一句" },
+  { v: "chatty", label: "话痨", hint: "1~3 分钟一句" },
 ];
 
 const NAMES_KEY = "pet_names_v1";
@@ -15,6 +21,7 @@ const sizePicker = document.querySelector<HTMLDivElement>("#size-picker")!;
 const petNameInput = document.querySelector<HTMLInputElement>("#pet-name")!;
 const walkToggle = document.querySelector<HTMLInputElement>("#walk-toggle")!;
 const aiToggle = document.querySelector<HTMLInputElement>("#ai-toggle")!;
+const idleFreqEl = document.querySelector<HTMLDivElement>("#idle-freq")!;
 const aiBaseUrl = document.querySelector<HTMLInputElement>("#ai-baseurl")!;
 const aiKey = document.querySelector<HTMLInputElement>("#ai-key")!;
 const aiModel = document.querySelector<HTMLInputElement>("#ai-model")!;
@@ -24,6 +31,14 @@ const saveHint = document.querySelector<HTMLSpanElement>("#save-hint")!;
 
 let selectedPet = localStorage.getItem("pet") || pets[0].id;
 let selectedSize = Number(localStorage.getItem("size") ?? "1");
+let selectedFreq: IdleFrequency = loadAIConfig().idleFrequency ?? "normal";
+
+function renderFreqPicker() {
+  idleFreqEl.innerHTML = FREQS.map(
+    (f) =>
+      `<button type="button" class="seg-btn${f.v === selectedFreq ? " active" : ""}" data-v="${f.v}" title="${f.hint}">${f.label}</button>`
+  ).join("");
+}
 
 function loadNames(): Record<string, string> {
   try {
@@ -57,6 +72,7 @@ function renderSizePicker() {
 function fill() {
   renderPetPicker();
   renderSizePicker();
+  renderFreqPicker();
   const names = loadNames();
   petNameInput.value = names[selectedPet] || "";
   const walking = localStorage.getItem("walking") !== "off";
@@ -85,6 +101,13 @@ sizePicker.addEventListener("click", (e) => {
   renderSizePicker();
 });
 
+idleFreqEl.addEventListener("click", (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>(".seg-btn");
+  if (!btn) return;
+  selectedFreq = btn.dataset.v as IdleFrequency;
+  renderFreqPicker();
+});
+
 async function save() {
   localStorage.setItem("pet", selectedPet);
   localStorage.setItem("size", String(selectedSize));
@@ -98,6 +121,7 @@ async function save() {
 
   const cfg = loadAIConfig();
   cfg.enabled = aiToggle.checked;
+  cfg.idleFrequency = selectedFreq;
   cfg.baseUrl = aiBaseUrl.value.trim() || DEFAULT_AI_CONFIG.baseUrl;
   cfg.apiKey = aiKey.value.trim();
   cfg.model = aiModel.value.trim() || DEFAULT_AI_CONFIG.model;
