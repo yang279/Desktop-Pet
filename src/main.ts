@@ -128,11 +128,7 @@ function feed(foodId: string) {
   window.setTimeout(() => foodEl.remove(), 800);
 
   petEl.classList.add("eating");
-  setAnim("eat");
-  window.setTimeout(() => {
-    petEl.classList.remove("eating");
-    setAnim("idle");
-  }, 1200);
+  window.setTimeout(() => petEl.classList.remove("eating"), 1000);
   window.setTimeout(() => spawnHearts(Math.min(4, food.affection + 1)), 450);
 
   updateHud();
