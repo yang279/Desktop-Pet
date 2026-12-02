@@ -17,6 +17,12 @@ export interface PetAnims {
   walkLeft: string;
   walkRight: string;
   eat: string;
+  /** 随机小动作(可选): 素材未生成时省略或不触发 */
+  yawn?: string;
+  stretch?: string;
+  look?: string;
+  wag?: string;
+  charm?: string;
 }
 
 export interface Pet {
@@ -33,7 +39,18 @@ const pets: Pet[] = [
     name: "小猪",
     emoji: "🐷",
     img: pigImg,
-    anims: { idle: pigIdle, walkLeft: pigWalkLeft, walkRight: pigWalkRight, eat: pigEat },
+    // extras 暂用 idle 占位: 即梦生成对应动作视频后, 跑管线产出 pig_yawn.apng 等并替换槽位即生效
+    anims: {
+      idle: pigIdle,
+      walkLeft: pigWalkLeft,
+      walkRight: pigWalkRight,
+      eat: pigEat,
+      yawn: pigIdle,
+      stretch: pigIdle,
+      look: pigIdle,
+      wag: pigIdle,
+      charm: pigIdle,
+    },
   },
   {
     id: "cat",

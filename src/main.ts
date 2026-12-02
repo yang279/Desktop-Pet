@@ -69,19 +69,48 @@ function displayName(id: string): string {
   return customNames[id] || pets.find((p) => p.id === id)?.name || "";
 }
 
-type AnimState = "idle" | "walkLeft" | "walkRight" | "eat";
+type AnimState = "idle" | "walkLeft" | "walkRight" | "eat" | string;
 let animState: AnimState = "idle";
 let lastWalkDir: "walkLeft" | "walkRight" = "walkRight";
 
+/** 随机小动作槽位 */
+const EXTRA_KEYS = ["yawn", "stretch", "look", "wag", "charm"];
+let extrasEnabled = false;
+let extraTimer: number | undefined;
+let extraUntil = 0;
+
 function renderPet() {
-  petEl.innerHTML = `<div class="pet-body"><img id="pet-anim" src="${currentPet.anims[animState]}" alt="${currentPet.name}" draggable="false" /></div>`;
+  petEl.innerHTML = `<div class="pet-body"><img id="pet-anim" src="${currentPet.anims[animState as keyof typeof currentPet.anims]}" alt="${currentPet.name}" draggable="false" /></div>`;
 }
 
 function setAnim(state: AnimState) {
   if (animState === state) return;
+  const src = (currentPet.anims as unknown as Record<string, string | undefined>)[state];
+  if (!src) return;
   animState = state;
   const img = petEl.querySelector<HTMLImageElement>("#pet-anim");
-  if (img) img.src = currentPet.anims[state];
+  if (img) img.src = src;
+}
+
+function scheduleExtras() {
+  if (extraTimer) {
+    clearInterval(extraTimer);
+    extraTimer = undefined;
+  }
+  if (!extrasEnabled) return;
+  // 每 12 秒一次机会, 30% 概率触发 → 平均约 40 秒一个小动作
+  extraTimer = window.setInterval(() => {
+    if (Date.now() < extraUntil) return;
+    if (animState !== "idle") return;
+    if (petEl.classList.contains("grabbed")) return;
+    if (Math.random() > 0.3) return;
+    const key = EXTRA_KEYS[Math.floor(Math.random() * EXTRA_KEYS.length)];
+    setAnim(key);
+    extraUntil = Date.now() + 3000; // 动作展示 3 秒
+    window.setTimeout(() => {
+      if (animState === key) setAnim("idle");
+    }, 3000);
+  }, 12000);
 }
 
 function applySize() {
@@ -359,6 +388,8 @@ function applyConfig() {
   }
 
   aiConfig = loadAIConfig();
+  extrasEnabled = localStorage.getItem("extras") === "on";
+  scheduleExtras();
   scheduleIdle();
   updateHud();
 }

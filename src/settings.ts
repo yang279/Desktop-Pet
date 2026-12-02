@@ -20,6 +20,7 @@ const petPicker = document.querySelector<HTMLDivElement>("#pet-picker")!;
 const sizePicker = document.querySelector<HTMLDivElement>("#size-picker")!;
 const petNameInput = document.querySelector<HTMLInputElement>("#pet-name")!;
 const walkToggle = document.querySelector<HTMLInputElement>("#walk-toggle")!;
+const extrasToggle = document.querySelector<HTMLInputElement>("#extras-toggle")!;
 const aiToggle = document.querySelector<HTMLInputElement>("#ai-toggle")!;
 const idleFreqEl = document.querySelector<HTMLDivElement>("#idle-freq")!;
 const aiBaseUrl = document.querySelector<HTMLInputElement>("#ai-baseurl")!;
@@ -77,6 +78,7 @@ function fill() {
   petNameInput.value = names[selectedPet] || "";
   const walking = localStorage.getItem("walking") !== "off";
   walkToggle.checked = walking;
+  extrasToggle.checked = localStorage.getItem("extras") === "on";
   const cfg = loadAIConfig();
   aiToggle.checked = cfg.enabled;
   aiBaseUrl.value = cfg.baseUrl || DEFAULT_AI_CONFIG.baseUrl;
@@ -112,6 +114,7 @@ async function save() {
   localStorage.setItem("pet", selectedPet);
   localStorage.setItem("size", String(selectedSize));
   localStorage.setItem("walking", walkToggle.checked ? "on" : "off");
+  localStorage.setItem("extras", extrasToggle.checked ? "on" : "off");
 
   const names = loadNames();
   const v = petNameInput.value.trim();

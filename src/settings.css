@@ -49,6 +49,11 @@ h2 {
   color: #6e6e73;
 }
 
+.field .hint {
+  font-weight: normal;
+  color: #9a9aa2;
+}
+
 .field input[type="text"],
 .field input[type="password"],
 .field textarea {
