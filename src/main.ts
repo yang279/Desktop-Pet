@@ -66,8 +66,18 @@ function displayName(id: string): string {
   return customNames[id] || pets.find((p) => p.id === id)?.name || "";
 }
 
+type AnimState = "idle" | "walk" | "eat";
+let animState: AnimState = "idle";
+
 function renderPet() {
-  petEl.innerHTML = `<div class="pet-body"><img src="${currentPet.img}" alt="${currentPet.name}" draggable="false" /></div>`;
+  petEl.innerHTML = `<div class="pet-body"><img id="pet-anim" src="${currentPet.anims[animState]}" alt="${currentPet.name}" draggable="false" /></div>`;
+}
+
+function setAnim(state: AnimState) {
+  if (animState === state) return;
+  animState = state;
+  const img = petEl.querySelector<HTMLImageElement>("#pet-anim");
+  if (img) img.src = currentPet.anims[state];
 }
 
 function applySize() {
@@ -117,7 +127,11 @@ function feed(foodId: string) {
   window.setTimeout(() => foodEl.remove(), 800);
 
   petEl.classList.add("eating");
-  window.setTimeout(() => petEl.classList.remove("eating"), 1000);
+  setAnim("eat");
+  window.setTimeout(() => {
+    petEl.classList.remove("eating");
+    setAnim("idle");
+  }, 1200);
   window.setTimeout(() => spawnHearts(Math.min(4, food.affection + 1)), 450);
 
   updateHud();
@@ -239,6 +253,9 @@ async function walkStep() {
     y = bounds.h - H;
     velY = -Math.abs(velY);
   }
+
+  // 动画状态：移动中播 walk，发呆（vel=0）播 idle
+  setAnim(velX !== 0 || velY !== 0 ? "walk" : "idle");
 
   await appWindow.setPosition(new LogicalPosition(Math.round(x), Math.round(y)));
 }

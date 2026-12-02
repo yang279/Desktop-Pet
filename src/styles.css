@@ -43,12 +43,10 @@ body {
   display: block;
   transform-origin: 50% 95%;
   -webkit-user-drag: none;
-  animation: breathe 3.2s ease-in-out infinite;
 }
 
 #pet.hungry img {
   filter: saturate(0.65) brightness(0.96);
-  animation-duration: 4.6s;
 }
 
 #pet.poked {
@@ -65,16 +63,6 @@ body {
 
 #pet.eating {
   animation: eat 0.55s steps(2, end) infinite;
-}
-
-@keyframes breathe {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-3px);
-  }
 }
 
 @keyframes eat {
