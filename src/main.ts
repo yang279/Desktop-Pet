@@ -400,6 +400,8 @@ window.addEventListener("DOMContentLoaded", () => {
     // 拖拽期间暂停散步：系统拖拽与散步定时器同时改窗口位置会互相打架（抽动）
     resumeWalkAfterDrag = walking;
     if (walking) stopWalk();
+    // 抓起后停止走路动画（APNG 会持续循环，必须显式切回 idle）
+    setAnim("idle");
     petEl.classList.add("grabbed");
     appWindow.outerPosition().then((p) => {
       downPos = { x: p.x, y: p.y };
