@@ -51,3 +51,10 @@ jobs:
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}
+
+      - name: Upload portable exe (Windows, no installer)
+        if: matrix.platform == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: DesktopPet-portable-windows-x64
+          path: src-tauri/target/release/desktop-pet.exe

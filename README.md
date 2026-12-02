@@ -55,7 +55,13 @@ npm run tauri build
 - 打标签推送：`git tag v0.1.0 && git push --tags`
 - 或在仓库 **Actions → Release → Run workflow** 手动触发
 
-构建完成后在 **Releases** 页下载产物：Windows 为 `*-setup.exe`（NSIS 安装包），macOS 为 `*.dmg`。发布为草稿状态，需在 Release 页手动点发布。
+构建完成后在 **Releases** 页下载产物：
+
+- Windows：`*-setup.exe`（NSIS 安装包）或 `*.msi`（MSI 安装包）
+- Windows 便携版（免安装单文件）：构建后在 **Actions → 该次运行 → Artifacts** 下载 `DesktopPet-portable-windows-x64`，解压即用（需系统自带 WebView2，Win10/11 一般已有）
+- macOS：`*.dmg`
+
+发布为草稿状态，需在 Release 页手动点发布。
 
 > 产物未做代码签名：Windows 首次运行可能触发 SmartScreen 提示（点「仍要运行」）；macOS 首次打开需右键 →「打开」。
 
