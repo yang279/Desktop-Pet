@@ -127,21 +127,42 @@ def cross_fade(loop, fade_n):
     return out
 
 
+def remove_artifacts(frames):
+    """删除远离猪主体的小前景块(水印/噪点); 紧邻主体的小块(蹄子碎片)保留"""
+    out = []
+    for f in frames:
+        a = np.asarray(f).copy()
+        fg = a[..., 3] > 30
+        labels, n = ndimage.label(fg)
+        if n > 1:
+            sizes = ndimage.sum(fg, labels, range(1, n + 1))
+            main = int(np.argmax(sizes)) + 1
+            near = ndimage.binary_dilation(labels == main, iterations=8)
+            for cid in range(1, n + 1):
+                if cid == main:
+                    continue
+                m = labels == cid
+                if sizes[cid - 1] < sizes[main - 1] * 0.03 and not (near & m).any():
+                    a[..., 3][m] = 0
+        out.append(Image.fromarray(a))
+    return out
+
+
 def normalize(frames):
-    """统一大小: 所有帧 alpha 并集 bbox, 猪高缩放到 TARGET_H, 320 画布底对齐"""
+    """统一大小: bbox 裁剪 → 等比缩放到猪高 260 → 320 画布底对齐(保持纵横比)"""
     union = Image.new("L", frames[0].size, 0)
     for f in frames:
         union = ImageChops.lighter(union, f.split()[3])
     bbox = union.getbbox()
     assert bbox, "抠像后无内容"
     l, t, r, b = bbox
-    bh = b - t
-    scale = TARGET_H / bh
+    bw, bh = r - l, b - t
+    scale = min(TARGET_H / bh, (CANVAS - 12) / bw)  # 高≤260 且 宽≤308, 不贴边
     out = []
     for f in frames:
-        w0, h0 = f.size
-        nw, nh = max(1, int(w0 * scale)), TARGET_H
-        fr = f.resize((nw, nh), Image.LANCZOS)
+        crop = f.crop((l, t, r, b))
+        nw, nh = max(1, round(bw * scale)), TARGET_H
+        fr = crop.resize((nw, nh), Image.LANCZOS)
         c = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
         c.paste(fr, ((CANVAS - nw) // 2, CANVAS - nh), fr)
         out.append(c)
@@ -152,6 +173,7 @@ def make_apng(video, out_path, fade_n=3):
     files = extract(video)
     print(f"抽取 {len(files)} 帧 @ {FPS}fps")
     frames = [chroma_key(Image.open(f)) for f in files]
+    frames = remove_artifacts(frames)
 
     period = find_period(frames)
     print(f"检测动作周期: {period} 帧" if period else "未检测到明显周期")
