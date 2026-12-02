@@ -44,11 +44,20 @@ npm run tauri dev
 
 ## 📦 打包
 
+**本地打包**（当前平台）：
+
 ```bash
 npm run tauri build
 ```
 
-Windows 下产出 `.exe` / NSIS 安装包；macOS 产出 `.app` / `.dmg`。
+**自动打包（CI）**：仓库已配置 GitHub Actions（`.github/workflows/release.yml`），两种触发方式任选：
+
+- 打标签推送：`git tag v0.1.0 && git push --tags`
+- 或在仓库 **Actions → Release → Run workflow** 手动触发
+
+构建完成后在 **Releases** 页下载产物：Windows 为 `*-setup.exe`（NSIS 安装包），macOS 为 `*.dmg`。发布为草稿状态，需在 Release 页手动点发布。
+
+> 产物未做代码签名：Windows 首次运行可能触发 SmartScreen 提示（点「仍要运行」）；macOS 首次打开需右键 →「打开」。
 
 ## 🗺️ Roadmap（还差什么）
 
