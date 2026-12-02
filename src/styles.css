@@ -1,0 +1,318 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  cursor: grab;
+}
+
+#stage {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#pet {
+  width: 200px;
+  height: 200px;
+  transform-origin: 50% 100%;
+}
+
+#pet .pet-body {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+}
+
+#pet img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  transform-origin: 50% 95%;
+  -webkit-user-drag: none;
+  animation: breathe 3.2s ease-in-out infinite;
+}
+
+#pet.hungry img {
+  filter: saturate(0.65) brightness(0.96);
+  animation-duration: 4.6s;
+}
+
+#pet.poked {
+  animation: poke 0.5s ease;
+}
+
+#pet.grabbed {
+  animation: grabbed 0.35s steps(2, end) infinite;
+}
+
+#pet.dropped {
+  animation: drop 0.45s ease;
+}
+
+#pet.eating {
+  animation: eat 0.55s steps(2, end) infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes eat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes poke {
+  0% {
+    transform: rotate(0) scale(1);
+  }
+  25% {
+    transform: rotate(-6deg) scale(1.06, 0.92);
+  }
+  50% {
+    transform: rotate(6deg) scale(0.96, 1.05);
+  }
+  100% {
+    transform: rotate(0) scale(1);
+  }
+}
+
+@keyframes grabbed {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-5px) rotate(-3deg);
+  }
+  75% {
+    transform: translateY(-2px) rotate(3deg);
+  }
+}
+
+@keyframes drop {
+  0% {
+    transform: translateY(-20px) scale(1.08, 0.9);
+  }
+  40% {
+    transform: translateY(2px) scale(0.94, 1.08);
+  }
+  60% {
+    transform: translateY(0) scale(1.03, 0.97);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ---- HUD ---- */
+
+#hud {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  z-index: 10;
+  cursor: pointer;
+}
+
+#name-tag {
+  font: 12px/1 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #fff;
+  background: rgba(40, 40, 46, 0.82);
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+/* ---- Bubbles (爱心/食物/表情) ---- */
+
+#bubbles {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.bubble-heart {
+  position: absolute;
+  font-size: 18px;
+  animation: floatUp 1.6s ease-out forwards;
+}
+
+.bubble-food {
+  position: absolute;
+  font-size: 26px;
+  animation: foodDrop 0.7s ease-in forwards;
+}
+
+.bubble-emoji {
+  position: absolute;
+  font-size: 22px;
+  animation: floatUp 2s ease-out forwards;
+}
+
+@keyframes floatUp {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-70px) scale(1);
+  }
+}
+
+@keyframes foodDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.5);
+  }
+  30% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+    transform: translateY(120px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(130px) scale(0.9);
+  }
+}
+
+/* ---- Rename ---- */
+
+#rename-box {
+  position: fixed;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+}
+
+#rename-box.hidden {
+  display: none;
+}
+
+#rename-input {
+  width: 150px;
+  font: 12px/1 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #fff;
+  background: rgba(40, 40, 46, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 6px 12px;
+  outline: none;
+  text-align: center;
+}
+
+/* ---- Speech bubble ---- */
+
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.85) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1) translateY(0);
+  }
+}
+
+#speech-bubble {
+  position: absolute;
+  top: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 216px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #2c2c2e;
+  font: 12px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  z-index: 30;
+  white-space: pre-wrap;
+  word-break: break-all;
+  animation: pop 0.15s ease;
+}
+
+#speech-bubble.hidden {
+  display: none;
+}
+
+#speech-bubble::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-bottom-color: rgba(255, 255, 255, 0.95);
+  border-top: none;
+}
+
+#speech-bubble.thinking {
+  color: #9a9aa2;
+  font-style: italic;
+}
+
+/* ---- Chat box ---- */
+
+#chat-box {
+  position: fixed;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+}
+
+#chat-box.hidden {
+  display: none;
+}
+
+#chat-input {
+  width: 220px;
+  font: 12px/1 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #fff;
+  background: rgba(40, 40, 46, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 7px 12px;
+  outline: none;
+}

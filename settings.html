@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/settings.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>桌面宠物 · 设置</title>
+    <script type="module" src="/src/settings.ts" defer></script>
+  </head>
+
+  <body>
+    <div class="page">
+      <section>
+        <h2>宠物</h2>
+        <div class="field">
+          <label>形象</label>
+          <div class="pet-picker" id="pet-picker"></div>
+        </div>
+        <div class="field">
+          <label>大小</label>
+          <div class="seg" id="size-picker"></div>
+        </div>
+        <div class="field">
+          <label>名字</label>
+          <input id="pet-name" type="text" maxlength="12" placeholder="给宠物起名" />
+        </div>
+        <div class="field">
+          <label>自动散步</label>
+          <label class="switch">
+            <input id="walk-toggle" type="checkbox" />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </section>
+
+      <section>
+        <h2>AI 对话</h2>
+        <div class="field">
+          <label>启用</label>
+          <label class="switch">
+            <input id="ai-toggle" type="checkbox" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="field">
+          <label>API 地址 (Base URL)</label>
+          <input id="ai-baseurl" type="text" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" />
+        </div>
+        <div class="field">
+          <label>API Key</label>
+          <input id="ai-key" type="password" placeholder="sk-..." />
+        </div>
+        <div class="field">
+          <label>模型</label>
+          <input id="ai-model" type="text" placeholder="qwen-plus" />
+        </div>
+        <div class="field">
+          <label>人设 (System Prompt)</label>
+          <textarea id="ai-prompt" rows="4"></textarea>
+        </div>
+      </section>
+
+      <div class="actions">
+        <button id="save-btn" class="primary">保存</button>
+        <span id="save-hint"></span>
+      </div>
+    </div>
+  </body>
+</html>

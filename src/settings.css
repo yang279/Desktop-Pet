@@ -1,0 +1,213 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  background: #f5f5f7;
+  font: 13px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #2c2c2e;
+}
+
+.page {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 24px 28px;
+  overflow-y: auto;
+}
+
+section {
+  background: #fff;
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+h2 {
+  font-size: 14px;
+  margin-bottom: 14px;
+  color: #1c1c1e;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.field:last-child {
+  margin-bottom: 0;
+}
+
+.field > label:first-child {
+  font-size: 12px;
+  color: #6e6e73;
+}
+
+.field input[type="text"],
+.field input[type="password"],
+.field textarea {
+  border: 1px solid #d2d2d7;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: 13px/1.4 inherit;
+  outline: none;
+  background: #fbfbfd;
+  width: 100%;
+}
+
+.field input:focus,
+.field textarea:focus {
+  border-color: #7c7cff;
+  background: #fff;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+/* 宠物选择 */
+.pet-picker {
+  display: flex;
+  gap: 10px;
+}
+
+.pet-btn {
+  flex: 1;
+  border: 2px solid #e5e5ea;
+  background: #fff;
+  border-radius: 10px;
+  padding: 10px 6px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.pet-btn:hover {
+  border-color: #c7c7cc;
+}
+
+.pet-btn.active {
+  border-color: #7c7cff;
+  background: #f2f2ff;
+}
+
+.pet-emoji {
+  font-size: 28px;
+}
+
+.pet-label {
+  font-size: 12px;
+  color: #3a3a3c;
+}
+
+/* 分段选择（大小） */
+.seg {
+  display: flex;
+  border: 1px solid #d2d2d7;
+  border-radius: 8px;
+  overflow: hidden;
+  width: 180px;
+}
+
+.seg-btn {
+  flex: 1;
+  border: none;
+  background: #fff;
+  padding: 7px 0;
+  cursor: pointer;
+  font: 13px/1 inherit;
+  color: #3a3a3c;
+}
+
+.seg-btn + .seg-btn {
+  border-left: 1px solid #d2d2d7;
+}
+
+.seg-btn.active {
+  background: #7c7cff;
+  color: #fff;
+}
+
+/* 开关 */
+.field.row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 26px;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch .slider {
+  position: absolute;
+  inset: 0;
+  background: #d2d2d7;
+  border-radius: 999px;
+  transition: background 0.2s;
+  cursor: pointer;
+}
+
+.switch .slider::before {
+  content: "";
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  left: 2px;
+  top: 2px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.2s;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.switch input:checked + .slider {
+  background: #34c759;
+}
+
+.switch input:checked + .slider::before {
+  transform: translateX(18px);
+}
+
+/* 保存 */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#save-btn {
+  border: none;
+  background: #7c7cff;
+  color: #fff;
+  font: 14px/1 inherit;
+  padding: 11px 32px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+#save-btn:hover {
+  background: #6a6af5;
+}
+
+#save-hint {
+  color: #34c759;
+  font-size: 12px;
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>桌面宠物</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+
+  <body>
+    <div id="stage">
+      <div id="hud">
+        <div id="name-tag"></div>
+      </div>
+      <div id="pet"></div>
+    </div>
+    <div id="bubbles"></div>
+    <div id="speech-bubble" class="hidden"></div>
+    <div id="chat-box" class="hidden">
+      <input id="chat-input" type="text" maxlength="100" placeholder="跟它说点什么… (Enter 发送)" />
+    </div>
+    <div id="rename-box" class="hidden">
+      <input id="rename-input" maxlength="12" placeholder="给宠物起名" />
+    </div>
+  </body>
+</html>
