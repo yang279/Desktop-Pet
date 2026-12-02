@@ -66,8 +66,9 @@ function displayName(id: string): string {
   return customNames[id] || pets.find((p) => p.id === id)?.name || "";
 }
 
-type AnimState = "idle" | "walk" | "eat";
+type AnimState = "idle" | "walkLeft" | "walkRight" | "eat";
 let animState: AnimState = "idle";
+let lastWalkDir: "walkLeft" | "walkRight" = "walkRight";
 
 function renderPet() {
   petEl.innerHTML = `<div class="pet-body"><img id="pet-anim" src="${currentPet.anims[animState]}" alt="${currentPet.name}" draggable="false" /></div>`;
@@ -254,8 +255,14 @@ async function walkStep() {
     velY = -Math.abs(velY);
   }
 
-  // 动画状态：移动中播 walk，发呆（vel=0）播 idle
-  setAnim(velX !== 0 || velY !== 0 ? "walk" : "idle");
+  // 动画状态：按水平移动方向播左右走路；发呆(vel=0)播 idle；纯竖直移动保持最近朝向
+  if (velX > 0.05) {
+    lastWalkDir = "walkRight";
+  } else if (velX < -0.05) {
+    lastWalkDir = "walkLeft";
+  }
+  const moving = velX !== 0 || velY !== 0;
+  setAnim(moving ? lastWalkDir : "idle");
 
   await appWindow.setPosition(new LogicalPosition(Math.round(x), Math.round(y)));
 }

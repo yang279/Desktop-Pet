@@ -1,115 +1,178 @@
-"""即梦视频 → 透明宠物 APNG 管线
-用法: python3 process_jimeng.py <video.mp4> [输出.apng]
+"""即梦视频 → 透明宠物 APNG 管线 v2
+用法: python3 process_jimeng.py <video.mp4> <输出.apng> [fade帧数]
 
-步骤: 抽帧 → HSV绿幕抠像+despill → 最佳循环点 → 缩放 → APNG
+v2 改进:
+- 连通域抠像(scipy): 只抠与边缘连通的绿幕, 身体不受影响
+- despill + 边缘半透明: 清除猪边缘绿色残留
+- 步态周期对齐: 自相关检测动作周期, 循环点取整数周期(同相位), 消除混合鬼影
+- 尺寸归一化: 猪高统一260px/320画布/底对齐, 多条素材显示大小一致
 """
 import sys, os, glob, math, colorsys
-from PIL import Image
+import numpy as np
+from scipy import ndimage
+from PIL import Image, ImageChops
 
 FFMPEG = os.path.expanduser("~/Library/Python/3.9/lib/python/site-packages/imageio_ffmpeg/binaries/ffmpeg-macos-x86_64-v7.1")
 WORK = "/tmp/jimeng_work"
-OUT_SIZE = 320          # 输出边长
-FPS = 12                # 抽帧率
-GREEN_HUE = (0.22, 0.48)  # 色相范围 (归一化, 绿色约 0.22-0.48)
-GREEN_SAT_MIN = 0.25     # 饱和度下限
-MIN_LOOP = 8             # 循环至少保留帧数
+FPS = 12
+CANVAS = 320
+TARGET_H = 260
+MIN_LOOP = 8
 
 
 def extract(video):
     os.makedirs(WORK, exist_ok=True)
     for f in glob.glob(f"{WORK}/*.png"):
         os.remove(f)
-    os.system(f'{FFMPEG} -y -loglevel error -i "{video}" -vf "fps={FPS}" {WORK}/f_%04d.png')
+    os.system(f'{FFMPEG} -y -loglevel error -i "{video}" -vf "fps={FPS},scale=512:512" {WORK}/f_%04d.png')
     files = sorted(glob.glob(f"{WORK}/f_*.png"))
     assert files, "抽帧失败"
     return files
 
 
-def is_green(r, g, b):
-    h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
-    return GREEN_HUE[0] <= h <= GREEN_HUE[1] and s >= GREEN_SAT_MIN and v > 0.15
-
-
 def chroma_key(img):
-    """绿幕抠像 + despill + 软边缘"""
-    img = img.convert("RGBA")
-    w, h = img.size
-    px = img.load()
-    for y in range(h):
-        for x in range(w):
-            r, g, b, a = px[x, y]
-            if is_green(r, g, b):
-                px[x, y] = (r, g, b, 0)
-            else:
-                # despill: 绿通道不超过 R/B 的最大值+容差
-                m = max(r, b)
-                if g > m + 12:
-                    px[x, y] = (r, m + 12, b, a)
-    return img
+    """v2: 连通域绿幕抠像 + despill + 边缘半透明"""
+    im = np.asarray(img.convert("RGB")).astype(np.float32) / 255.0
+    r, g, b = im[..., 0], im[..., 1], im[..., 2]
+    mx, mn = im.max(-1), im.min(-1)
+    d = mx - mn
+    v = mx
+    s = np.where(mx > 0, d / np.maximum(mx, 1e-6), 0.0)
+    h = np.zeros_like(mx)
+    m = d > 1e-6
+    gm = m & (g >= mx)
+    h[gm] = (2.0 + (b[gm] - r[gm]) / d[gm]) / 6.0
+    rm = m & (r >= mx) & ~gm
+    h[rm] = ((g[rm] - b[rm]) / d[rm]) / 6.0
+    bm = m & (b >= mx) & ~gm & ~rm
+    h[bm] = (4.0 + (r[bm] - g[bm]) / d[bm]) / 6.0
+
+    green = (h >= 0.17) & (h <= 0.53) & (s >= 0.13) & (v > 0.08)
+    labels, _ = ndimage.label(green)
+    edge = set(labels[0, :]) | set(labels[-1, :]) | set(labels[:, 0]) | set(labels[:, -1])
+    edge.discard(0)
+    bg = np.isin(labels, list(edge)) if edge else np.zeros_like(green)
+
+    alpha = np.where(bg, 0, 255).astype(np.uint8)
+
+    # despill + 边缘混合色半透明
+    spill = g - np.maximum(r, b)
+    edgegreen = (h >= 0.20) & (h <= 0.50) & (spill > 0.015) & (~bg)
+    over = np.clip((spill - 0.015) / 0.30, 0, 1)
+    if edgegreen.any():
+        alpha = np.where(edgegreen, (alpha * (1 - over * 0.9)).astype(np.uint8), alpha)
+    g2 = np.minimum(g, np.maximum(r, b) + 0.02)
+
+    out = np.stack([r, g2, b], -1)
+    out = (np.clip(out, 0, 1) * 255).astype(np.uint8)
+    rgba = np.dstack([out, alpha])
+    return Image.fromarray(rgba, "RGBA")
 
 
 def diff_frames(a, b):
-    da, db = a.convert("RGB").getdata(), b.convert("RGB").getdata()
-    total = sum(abs(p[0]-q[0]) + abs(p[1]-q[1]) + abs(p[2]-q[2]) for p, q in zip(da, db))
-    return total / len(da)
+    da = np.asarray(a.convert("RGB"), dtype=np.int16)
+    db = np.asarray(b.convert("RGB"), dtype=np.int16)
+    return float(np.abs(da - db).mean())
 
 
-def find_best_loop(frames):
-    """找差异最小的循环切点: 返回 (start, end) 用 frames[start..end] 循环"""
+def find_period(frames):
+    """自相关检测动作周期(帧数), 找不到返回 None"""
+    small = [f.resize((64, 64)) for f in frames]
+    seq = [diff_frames(small[i], small[i + 1]) for i in range(len(small) - 1)]
+    n = len(seq)
+    if n < 12:
+        return None
+    mean = sum(seq) / n
+    var = sum((x - mean) ** 2 for x in seq) / n
+    if var < 1e-6:
+        return None
+    best_l, best_c = None, -2.0
+    for lag in range(6, n // 2):
+        c = sum((seq[i] - mean) * (seq[i + lag] - mean) for i in range(n - lag)) / (var * (n - lag) + 1e-9)
+        if c > best_c:
+            best_c, best_l = c, lag
+    return best_l if best_c > 0.25 else None
+
+
+def find_best_loop(frames, period):
+    """循环点: 优先整数周期(同相位), 否则全局最小差"""
     n = len(frames)
     small = [f.resize((64, 64)) for f in frames]
     best, best_d = (0, n - 1), float("inf")
     for i in range(n):
-        for j in range(i + MIN_LOOP, n):
+        if period:
+            cands = [i + period * k for k in range(1, 7) if i + period * k < n]
+        else:
+            cands = range(i + MIN_LOOP, n)
+        for j in cands:
             d = diff_frames(small[i], small[j])
             if d < best_d:
                 best_d, best = d, (i, j)
     return best, best_d
 
 
-def make_apng(video, out_path):
+def smoothstep(t):
+    return t * t * (3 - 2 * t)
+
+
+def cross_fade(loop, fade_n):
+    fade_n = min(fade_n, len(loop) // 3)
+    if fade_n < 2:
+        return loop
+    head = loop[0].convert("RGBA")
+    out = loop[:-fade_n]
+    for k in range(fade_n):
+        w = smoothstep((k + 1) / fade_n)
+        out.append(Image.blend(loop[-fade_n + k].convert("RGBA"), head, w))
+    return out
+
+
+def normalize(frames):
+    """统一大小: 所有帧 alpha 并集 bbox, 猪高缩放到 TARGET_H, 320 画布底对齐"""
+    union = Image.new("L", frames[0].size, 0)
+    for f in frames:
+        union = ImageChops.lighter(union, f.split()[3])
+    bbox = union.getbbox()
+    assert bbox, "抠像后无内容"
+    l, t, r, b = bbox
+    bh = b - t
+    scale = TARGET_H / bh
+    out = []
+    for f in frames:
+        w0, h0 = f.size
+        nw, nh = max(1, int(w0 * scale)), TARGET_H
+        fr = f.resize((nw, nh), Image.LANCZOS)
+        c = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
+        c.paste(fr, ((CANVAS - nw) // 2, CANVAS - nh), fr)
+        out.append(c)
+    return out
+
+
+def make_apng(video, out_path, fade_n=3):
     files = extract(video)
     print(f"抽取 {len(files)} 帧 @ {FPS}fps")
     frames = [chroma_key(Image.open(f)) for f in files]
 
-    (start, end), d = find_best_loop(frames)
-    print(f"最佳循环点: 帧{start}↔帧{end} (差{d:.1f}, 保留 {end-start+1} 帧)")
+    period = find_period(frames)
+    print(f"检测动作周期: {period} 帧" if period else "未检测到明显周期")
+
+    (start, end), d = find_best_loop(frames, period)
+    tag = f"(={ (end-start)//period }个周期)" if period and (end - start) % period == 0 else ""
+    print(f"循环点: 帧{start}↔帧{end} 差{d:.1f} 保留{end-start+1}帧 {tag}")
 
     loop = frames[start:end + 1]
-    if d > 8:  # 仍有差异, 做末尾淡出过渡
-        print("仍有差异, 末尾向首帧淡合")
-        blend = []
-        for k, fr in enumerate(loop[-3:]):
-            a = k + 1
-            blended = Image.blend(fr.convert("RGBA"), loop[0].convert("RGBA"), a / 4)
-            blend.append(blended)
-        loop = loop[:-3] + blend
+    if d > 6:
+        print(f"差异 {d:.1f} > 6, 末尾 {fade_n} 帧缓动淡合")
+        loop = cross_fade(loop, fade_n)
 
-    loop = [f.resize((OUT_SIZE, OUT_SIZE), Image.LANCZOS) for f in loop]
-
-    # 裁到内容 bbox
-    alpha = loop[0].split()[3]
-    bbox = alpha.getbbox()
-    if bbox:
-        m = 8
-        l, t, r, b = bbox
-        l, t = max(0, l - m), max(0, t - m)
-        r, b = min(OUT_SIZE, r + m), min(OUT_SIZE, b + m)
-        side = max(r - l, b - t)
-        canvas_frames = []
-        for fr in loop:
-            c = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-            c.paste(fr.crop((l, t, r, b)), ((side - (r - l)) // 2, (side - (b - t)) // 2))
-            canvas_frames.append(c)
-        loop = canvas_frames
-
+    loop = normalize(loop)
     dur = int(1000 / FPS)
     loop[0].save(out_path, save_all=True, append_images=loop[1:], duration=dur, loop=0, disposal=2, optimize=True)
-    size_kb = os.path.getsize(out_path) // 1024
-    print(f"✓ {out_path} ({len(loop)} 帧, {size_kb}KB)")
+    print(f"✓ {out_path} ({len(loop)} 帧, {os.path.getsize(out_path)//1024}KB)")
 
 
 if __name__ == "__main__":
     video = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else "/tmp/pet_anim.apng"
-    make_apng(video, out)
+    fade = int(sys.argv[3]) if len(sys.argv) > 3 else 3
+    make_apng(video, out, fade)
