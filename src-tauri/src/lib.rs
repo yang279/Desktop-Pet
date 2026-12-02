@@ -1,8 +1,11 @@
 use tauri::{
     menu::{ContextMenu, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    ActivationPolicy, Emitter, Manager,
+    Emitter, Manager,
 };
+
+#[cfg(target_os = "macos")]
+use tauri::ActivationPolicy;
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
