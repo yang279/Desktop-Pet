@@ -10,25 +10,33 @@
 
   <body>
     <div class="page">
+      <header class="page-head">
+        <span class="page-logo">🐷</span>
+        <div>
+          <h1>桌面宠物</h1>
+          <p>设置</p>
+        </div>
+      </header>
+
       <section>
-        <h2>宠物</h2>
+        <h2><span class="dot"></span>宠物</h2>
         <div class="field">
           <label>大小</label>
           <div class="seg" id="size-picker"></div>
         </div>
         <div class="field">
-          <label>名字</label>
+          <label>名字 <span class="hint">（点宠物头顶名牌可快速打开设置）</span></label>
           <input id="pet-name" type="text" maxlength="12" placeholder="给宠物起名" />
         </div>
-        <div class="field">
-          <label>自动散步</label>
+        <div class="field row">
+          <label>自动散步 <span class="hint">满屏漫游，偶尔发呆</span></label>
           <label class="switch">
             <input id="walk-toggle" type="checkbox" />
             <span class="slider"></span>
           </label>
         </div>
-        <div class="field">
-          <label>随机小动作 <span class="hint">（打哈欠/伸懒腰等，素材暂为占位）</span></label>
+        <div class="field row">
+          <label>随机小动作 <span class="hint">打哈欠/伸懒腰等，素材暂为占位</span></label>
           <label class="switch">
             <input id="extras-toggle" type="checkbox" />
             <span class="slider"></span>
@@ -41,8 +49,8 @@
       </section>
 
       <section>
-        <h2>AI 对话</h2>
-        <div class="field">
+        <h2><span class="dot dot-ai"></span>AI 对话</h2>
+        <div class="field row">
           <label>启用</label>
           <label class="switch">
             <input id="ai-toggle" type="checkbox" />
@@ -66,11 +74,11 @@
           <input id="ai-model" type="text" placeholder="qwen-plus" />
         </div>
         <div class="field">
-          <label>辅助人设提示 <span class="hint">（可选，补充性格/喜好，最多 200 字，无法覆盖内置规则）</span></label>
+          <label>辅助人设提示 <span class="hint">（可选，最多 200 字，无法覆盖内置规则）</span></label>
           <textarea id="ai-prompt" rows="3" maxlength="200" placeholder="例：有点小傲娇，喜欢被夸，爱吃草莓"></textarea>
         </div>
         <div class="field row">
-          <label>宠物记忆（对话历史 + 长期摘要）</label>
+          <label>宠物记忆 <span class="hint">对话历史 + 长期摘要</span></label>
           <button type="button" id="clear-memory-btn" class="danger">🧹 清除记忆</button>
         </div>
       </section>
