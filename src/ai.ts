@@ -110,6 +110,47 @@ export async function summarizeHistory(
   return t || null;
 }
 
+/* ---- AI 待办时间解析 ---- */
+
+/** AI 语义解析待办时间: 返回 {text, due?(ms)} 或 null(失败/无时间)
+ *  容错: 模型可能包 markdown 围栏或加废话, 用正则抠出第一个 JSON 对象 */
+export async function aiParseDue(
+  cfg: AIConfig,
+  raw: string
+): Promise<{ text: string; due?: number } | null> {
+  const now = new Date();
+  try {
+    const reply = await chatWithAI(cfg, [
+      {
+        role: "system",
+        content: `你是待办时间解析器。当前时间: ${now.toISOString()}(ISO8601, 时区${Intl.DateTimeFormat().resolvedOptions().timeZone})。
+把用户的待办解析成 JSON: {"text":"去掉时间短语的待办内容","due":"ISO8601时间" 或 null}
+规则:
+- 只输出这一个 JSON, 不要任何其它文字、不要 markdown 代码块
+- due 按当前时间推算成绝对时间, 必须在未来; 支持自然语言(后天下午/下周三/周五之前/晚上八点/吃完饭后等)
+- 待办没有明确时间则 due 为 null
+- text 只保留事项本身, 时间短语移除`,
+      },
+      { role: "user", content: raw },
+    ]);
+    const m = reply.match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    const parsed = JSON.parse(m[0]) as { text?: string; due?: string | null };
+    const text = (parsed.text || "").trim() || raw;
+    let due: number | undefined;
+    if (parsed.due) {
+      const t = Date.parse(parsed.due);
+      // 合法且在未来(1 分钟后 ~ 1 年内)
+      if (!Number.isNaN(t) && t > Date.now() + 60_000 && t < Date.now() + 365 * 86400_000) {
+        due = t;
+      }
+    }
+    return { text, due };
+  } catch {
+    return null;
+  }
+}
+
 export function aiReady(cfg: AIConfig): boolean {
   return cfg.enabled && cfg.apiKey.trim().length > 0;
 }

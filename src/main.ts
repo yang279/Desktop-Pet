@@ -33,6 +33,7 @@ import {
   loadMemory,
   saveMemory,
   summarizeHistory,
+  aiParseDue,
   SUMMARY_THRESHOLD,
   type ChatMsg,
 } from "./ai";
@@ -388,12 +389,23 @@ function openTodoAdd() {
   todoInputEl.focus();
 }
 
-function addTodo() {
+async function addTodo() {
   const raw = todoInputEl.value.trim();
   if (!raw) return;
   todoInputEl.value = "";
   todoBoxEl.classList.add("hidden");
-  const { body, due } = parseDueText(raw);
+
+  // 两级解析: ①正则(零消耗) ②AI 语义(未命中且 AI 可用时)
+  let { body, due } = parseDueText(raw);
+  if (due === undefined && aiReady(aiConfig)) {
+    showSpeech("（想想是什么时候…）", true);
+    const ai = await aiParseDue(aiConfig, raw);
+    if (ai) {
+      body = ai.text;
+      due = ai.due;
+    }
+  }
+
   todos.push({
     id: `t${Date.now()}${Math.floor(Math.random() * 1000)}`,
     text: body,
@@ -837,6 +849,8 @@ window.addEventListener("DOMContentLoaded", () => {
       resumeWalkAfterDrag = walking;
       if (walking) stopWalk();
     }
+    // 拖拽开始: 收起所有浮层(气泡/输入框/清单)
+    exclusiveKeep("none");
     // 抓起后停止走路动画（APNG 会持续循环，必须显式切回 idle）
     setAnim("idle");
     petEl.classList.add("grabbed");
@@ -911,7 +925,9 @@ window.addEventListener("DOMContentLoaded", () => {
 
   // 待办输入
   todoInputEl.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") addTodo();
+    if (e.key === "Enter") addTodo().catch(() => {
+      /* ignore */
+    });
     else if (e.key === "Escape") todoBoxEl.classList.add("hidden");
   });
   todoInputEl.addEventListener("blur", () => {
