@@ -1,19 +1,27 @@
 # Desktop-Pet 🐷
 
-一只住在桌面上的 Tauri 桌面宠物：写实风格迷你茶杯猪，素材由即梦（Seedance）AI 视频生成 + 自动抠像管线产出。会散步、要吃饭、有亲密度，还能接入大模型陪你聊天。
+一只住在桌面上的 Tauri 桌面宠物：**写实风格迷你茶杯猪**（AI 视频生成素材 + 自动抠像管线）。会散步、要吃饭、有亲密度和记忆，还能接入大模型陪你聊天。
 
 ## ✨ 已实现
 
 | 模块 | 说明 |
 |---|---|
 | 🪟 桌面悬浮 | 透明无边框置顶小窗（240×240），不进 Dock / 任务栏，启动默认落在主屏右下角 |
-| 🐾 宠物 | 写实茶杯猪（AI 生成素材：呼吸 / 左右走路 / 随机小动作槽位），三档大小，自定义命名（头顶名牌显示） |
-| 🚶 自动散步 | 满屏随机漫游、屏幕边缘反弹，偶尔停下来发呆；可在设置中关闭 |
-| 🍽️ 养成玩法 | 喂食 4 种食物、饱食度（**离线也会饿**）、亲密度等级（喂食/戳一戳提升） |
-| ✋ 交互手感 | 点击 Q 弹抖动、抓起来悬空晃动、松手落地弹跳、拖拽任意摆放 |
-| 🤖 AI 对话 | 任意 **OpenAI 兼容 API**，支持上下文聊天、周期性碎碎念、头顶气泡回复 |
+| 🐾 宠物 | 写实茶杯猪，三档大小，自定义命名（头顶名牌显示） |
+| 🎬 AI 生成素材 | 即梦（Seedance）视频 → 绿幕抠像 → 周期对齐 → APNG：待机呼吸 / 左右方向走路 |
+| 🚶 自然散步 | 走→停→换向状态机（不瞬时掉头）、方向感知动画、工作区边界（不进菜单栏/Dock） |
+| 🎯 甩抛物理 | 拖拽甩出带惯性（重力 + 摩擦 + 边缘反弹衰减）、落地弹跳、飞行途中可抓住 |
+| 🎲 随机小动作 | 打哈欠/伸懒腰等动作槽位（设置可开关，素材待生成暂为占位） |
+| 🍽️ 养成玩法 | 喂食 4 种食物、饱食度（**离线也会饿**）、亲密度、戳一戳互动 |
+| ✋ 交互手感 | 点击 Q 弹、抓起悬空晃动、落地弹跳、拖拽摆放 |
+| 🤖 AI 对话 | 任意 **OpenAI 兼容 API**，上下文聊天、气泡回复 |
+| 💬 碎碎念 | 三档频率（安静/正常/话痨），带天气与记忆上下文 |
+| 🧠 记忆系统 | 对话历史持久化 + **LLM 自动摘要长期记忆**（记得你的喜好），设置里可一键清除 |
+| 🌤️ 天气查询 | IP 定位 + Open-Meteo（免 key），右键即查，并注入 AI 上下文 |
+| 📋 待办事项 | 中文时间解析（"开会 30分钟后"），提醒梯度（临近加密），气泡 + 系统通知双通道 |
+| 🔔 系统通知 | 待办到期 / 饿极了弹系统通知 |
 | 📋 原生菜单 | 宠物右键菜单 + 系统托盘菜单（原生渲染，不受小窗裁剪） |
-| ⚙️ 设置窗口 | 独立设置窗口（点击宠物头顶名牌打开）：换宠物 / 大小 / 命名 / 散步 / AI 配置 |
+| ⚙️ 设置窗口 | 独立设置窗口（点击名牌打开）：大小 / 命名 / 散步 / 小动作 / 碎碎念频率 / AI 配置 |
 
 ## 🚀 快速开始
 
@@ -36,68 +44,79 @@ npm run tauri dev
 |---|---|---|
 | 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
 | DeepSeek | `https://api.deepseek.com` | `deepseek-chat` |
-| 火山方舟 | `https://ark.cn-beijing.volces.com/api/v3` | 接入点 ID（`ep-…`） |
+| 火山方舟 | `https://ark.cn-beijing.volces.com/api/v3` | 接入点 ID（`ep-…`）或模型 ID |
 | OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
 | 月之暗面 | `https://api.moonshot.cn/v1` | `moonshot-v1-8k` |
 
 > API Key 只保存在本机（应用数据目录的 localStorage），请求直接发往你填写的服务商，不经过任何第三方。
 
-## 📦 打包
+## 🎬 素材生成管线（做自己的宠物动画）
 
-**本地打包**（当前平台）：
+用即梦等 AI 视频工具生成绿幕视频，一条命令变成宠物动画素材：
 
 ```bash
-npm run tauri build
+python3 scripts/process_jimeng.py 视频.mp4 src/assets/pets/pig_ idle=0-10
+# 多段拆分: walk_left=0-4 walk_right=5-10 ...
 ```
+
+- 自动：抽帧 → 连通域绿幕抠像（despill/去水印）→ 步态周期对齐（无缝循环）→ 尺寸归一化
+- 提示词集：`docs/prompts-full.md`（23 单动作 + 5 动作包，复制即用）
+- 生成手册：`docs/jimeng-video-guide.md`（规则 / 清单 / 交付流程）
+- 换任意角色：`python3 scripts/gen_prompts.py --role pig-cute`（角色卡参数化，可自定义新角色）
+
+## 📦 打包
+
+**本地打包**（当前平台）：`npm run tauri build`
 
 **自动打包（CI）**：仓库已配置 GitHub Actions（`.github/workflows/release.yml`），两种触发方式任选：
 
-- 打标签推送：`git tag v0.1.0 && git push --tags`
+- 打标签推送：`git tag v0.1.2 && git push --tags`
 - 或在仓库 **Actions → Release → Run workflow** 手动触发
 
-构建完成后在 **Releases** 页下载产物：
+产物在 **Releases**（草稿，需手动 Publish）：Windows `*-setup.exe` / `.msi`、macOS `.dmg`；便携版 exe 在 Artifacts。
 
-- Windows：`*-setup.exe`（NSIS 安装包）或 `*.msi`（MSI 安装包）
-- Windows 便携版（免安装单文件）：构建后在 **Actions → 该次运行 → Artifacts** 下载 `DesktopPet-portable-windows-x64`，解压即用（需系统自带 WebView2，Win10/11 一般已有）
-- macOS：`*.dmg`
+> 产物未签名：Windows 首次运行可能触发 SmartScreen 提示（点「仍要运行」）；macOS 首次打开需右键 →「打开」。
 
-发布为草稿状态，需在 Release 页手动点发布。
+## 🗺️ Roadmap
 
-> 产物未做代码签名：Windows 首次运行可能触发 SmartScreen 提示（点「仍要运行」）；macOS 首次打开需右键 →「打开」。
-
-## 🗺️ Roadmap（还差什么）
-
-- [ ] 物理手感增强：拖拽甩抛惯性、双击弹弓、Q 弹挤压细节
-- [ ] 💤 睡觉 / 唤醒（右键睡觉，点一下叫醒）
-- [ ] ✅ 待办事项（一句话添加，宠物到期提醒）
-- [ ] 🌤️ 天气查询（Open-Meteo，免 key，按 IP 定位）
-- [ ] 🔔 系统通知（待办到期 / 饿极了弹通知）
-- [ ] 🗣️ TTS 语音朗读（edge-tts）
-- [ ] 🔊 点击 / 喂食音效
-- [ ] 🐾 多开：同屏养多只，各自独立状态
+- [x] 物理手感：拖拽甩抛惯性、边缘反弹、落地弹跳
+- [x] 🌤️ 天气查询（Open-Meteo，免 key）
+- [x] 🔔 系统通知（待办 / 饿极了）
+- [x] ✅ 待办事项（提醒梯度）
+- [x] 🧠 长期记忆（LLM 摘要）
+- [ ] 💤 睡觉 / 唤醒（三段式，等即梦素材）
+- [ ] 🍽️ 吃东西写实素材（等即梦生成后启用喂食动画）
+- [ ] 🎲 随机小动作素材（哈欠/伸懒腰等，占位中）
+- [ ] 🗣️ TTS 语音朗读
+- [ ] 🔊 点击音效
+- [ ] 🐾 多开：同屏养多只
 
 ## ⚠️ 已知局限
 
-- 宠物形象为**静态 PNG 图片**，没有逐帧动画（走路摆腿、跳舞等动作类动画做不了）；所有动效均为 CSS 位移 / 缩放 / 旋转
-- 名字、饱食度、亲密度、AI 配置存在 localStorage；更换应用 `identifier` 后数据会重置一次
-- 单只宠物单窗口，暂不支持同屏多开
+- 宠物为**单只猪**（控制素材成本）；换角色可用 `scripts/gen_prompts.py` + 管线自行扩展
+- 随机小动作目前为**占位素材**（与呼吸相同），待 AI 生成真素材后替换槽位即生效
+- 喂食动画已暂时禁用（旧素材与写实形象不符），待新素材
+- 名字、养成数据、AI 配置存在 localStorage；更换应用 `identifier` 后数据会重置一次
 
 ## 🛠️ 技术栈
 
-- [Tauri 2](https://tauri.app)（Rust 后端：托盘 / 原生菜单 / AI 代理请求）
-- TypeScript + Vite（前端：宠物渲染 / 养成状态 / 聊天）
-- reqwest（rustls，任意 OpenAI 兼容 API 直连）
+- [Tauri 2](https://tauri.app)（Rust 后端：窗口 / 托盘 / 原生菜单 / AI·天气代理请求 / 系统通知）
+- TypeScript + Vite（前端：动画状态机 / 物理引擎 / 养成状态 / 聊天记忆）
+- Python 素材管线（Pillow + numpy + scipy：抠像 / 循环对齐 / APNG）
 
 ## 📂 项目结构
 
 ```
-├── index.html / settings.html    # 主窗口（宠物）/ 设置窗口（多页入口）
+├── index.html / settings.html     # 主窗口（宠物）/ 设置窗口（多页入口）
 ├── src/
-│   ├── main.ts                   # 宠物窗口逻辑（交互/散步/聊天/气泡）
-│   ├── settings.ts               # 设置窗口逻辑
-│   ├── ai.ts                     # AI 配置与请求封装
-│   ├── state.ts                  # 饱食度 / 亲密度（离线衰减）
-│   ├── pets.ts / foods.ts        # 宠物与食物定义
-│   └── assets/pets/              # 宠物透明素材图
-└── src-tauri/                    # Rust 侧（窗口/托盘/菜单/chat command）
+│   ├── main.ts                    # 宠物窗口（状态机/物理/散步/待办/聊天/气泡）
+│   ├── settings.ts                # 设置窗口
+│   ├── ai.ts                      # AI 配置 / 请求 / 记忆摘要
+│   ├── todos.ts                   # 待办（存储/中文时间解析/提醒梯度）
+│   ├── state.ts                   # 饱食度 / 亲密度（离线衰减）
+│   ├── pets.ts / foods.ts         # 宠物动画槽位 / 食物
+│   └── assets/pets/               # AI 生成动画素材（APNG）
+├── scripts/                       # 素材管线 + 提示词生成器（Python）
+├── docs/                          # 生成手册 / 完整提示词集
+└── src-tauri/                     # Rust 侧（窗口/托盘/菜单/chat/weather 命令）
 ```
