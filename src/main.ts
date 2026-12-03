@@ -102,7 +102,15 @@ let extraUntil = 0;
 
 const PET_BODY_RATIO = 260 / 320; // 素材中猪高/画布高(底对齐), 用于定位视觉头顶
 
-/** 名牌动态贴头: 按宠物实际视觉矩形(含缩放)定位, 任意大小档都贴合 */
+/** 浮层互斥: 气泡/聊天框/待办框/清单 同一时间只留一个 */
+function exclusiveKeep(keep: "speech" | "chat" | "todo" | "todoList" | "none") {
+  if (keep !== "speech") speechBubbleEl.classList.add("hidden");
+  if (keep !== "chat") chatBoxEl.classList.add("hidden");
+  if (keep !== "todo") todoBoxEl.classList.add("hidden");
+  if (keep !== "todoList") todoListBoxEl.classList.add("hidden");
+}
+
+/** 名牌动态贴头 + 所有浮层锚到名牌上方: 按宠物实际视觉矩形(含缩放)定位, 任意大小档都贴合 */
 function positionHud() {
   const img = petEl.querySelector("#pet-anim");
   if (!img) return;
@@ -112,9 +120,12 @@ function positionHud() {
   const hudH = hudEl.offsetHeight || 22;
   const top = Math.max(4, headTop - hudH - 2);
   hudEl.style.top = `${top}px`;
-  // 气泡底 = 名牌顶 - 8px
-  const winH = window.innerHeight;
-  speechBubbleEl.style.bottom = `${winH - top + 8}px`;
+  // 所有浮层(气泡/聊天/待办/清单)底边 = 名牌顶 - 8px
+  const bottom = `${window.innerHeight - top + 8}px`;
+  speechBubbleEl.style.bottom = bottom;
+  chatBoxEl.style.bottom = bottom;
+  todoBoxEl.style.bottom = bottom;
+  todoListBoxEl.style.bottom = bottom;
 }
 
 function renderPet() {
@@ -230,6 +241,7 @@ function feed(foodId: string) {
 /* ---- 气泡 ---- */
 
 function showSpeech(text: string, thinking = false) {
+  exclusiveKeep("speech");
   speechBubbleEl.textContent = text;
   speechBubbleEl.classList.toggle("thinking", thinking);
   speechBubbleEl.classList.remove("hidden");
@@ -309,6 +321,7 @@ function buildMessages(history: ChatMsg[]): ChatMsg[] {
 }
 
 function openChat() {
+  exclusiveKeep("chat");
   chatBoxEl.classList.remove("hidden");
   chatInputEl.value = "";
   chatInputEl.focus();
@@ -369,8 +382,7 @@ async function doIdle() {
 let todos: Todo[] = loadTodos();
 
 function openTodoAdd() {
-  chatBoxEl.classList.add("hidden");
-  todoListBoxEl.classList.add("hidden");
+  exclusiveKeep("todo");
   todoBoxEl.classList.remove("hidden");
   todoInputEl.value = "";
   todoInputEl.focus();
@@ -411,8 +423,7 @@ function renderTodoList() {
 }
 
 function openTodoList() {
-  chatBoxEl.classList.add("hidden");
-  todoBoxEl.classList.add("hidden");
+  exclusiveKeep("todoList");
   renderTodoList();
   todoListBoxEl.classList.remove("hidden");
   window.setTimeout(() => todoListBoxEl.classList.add("hidden"), 15000);

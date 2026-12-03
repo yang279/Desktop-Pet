@@ -288,7 +288,7 @@ body {
 
 #chat-box {
   position: fixed;
-  top: 2px;
+  bottom: 200px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 10000;
@@ -313,7 +313,7 @@ body {
 
 #todo-box {
   position: fixed;
-  top: 2px;
+  bottom: 200px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 10000;
@@ -336,11 +336,11 @@ body {
 
 #todo-list-box {
   position: fixed;
-  top: 60px;
+  bottom: 200px;
   left: 50%;
   transform: translateX(-50%);
   width: 228px;
-  max-height: 176px;
+  max-height: 168px;
   overflow-y: auto;
   background: rgba(40, 40, 46, 0.96);
   border: 1px solid rgba(255, 255, 255, 0.1);
