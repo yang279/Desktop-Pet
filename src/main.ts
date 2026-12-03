@@ -631,21 +631,24 @@ async function throwStep() {
   x += throwVX;
   y += throwVY;
 
-  // 边缘反弹(工作区边界: 菜单栏/Dock 之外): 保留更多能量 + 最小反弹速度, 有弹感
+  // 边缘反弹(工作区边界): 轻碰微弹(不位移), 猛撞强弹(保底可见弹开)
   let bounced = false;
   if (x <= bounds.left + 4) {
     x = bounds.left + 4;
-    throwVX = Math.max(Math.abs(throwVX) * 0.72, 0.8);
+    const impact = Math.abs(throwVX);
+    throwVX = impact > 2.5 ? Math.max(impact * 0.72, 0.8) : impact * 0.5;
     bounced = true;
   }
   if (x + W >= bounds.left + bounds.w - 4) {
     x = bounds.left + bounds.w - W - 4;
-    throwVX = -Math.max(Math.abs(throwVX) * 0.72, 0.8);
+    const impact = Math.abs(throwVX);
+    throwVX = -Math.max(impact * 0.72, impact > 2.5 ? 0.8 : 0);
     bounced = true;
   }
   if (y <= bounds.top + 4) {
     y = bounds.top + 4;
-    throwVY = Math.max(Math.abs(throwVY) * 0.7, 0.8);
+    const impact = Math.abs(throwVY);
+    throwVY = impact > 2.5 ? Math.max(impact * 0.7, 0.8) : impact * 0.5;
     bounced = true;
   }
   if (y + H >= bounds.top + bounds.h - 4) {
