@@ -1,5 +1,11 @@
-"""即梦视频 → 透明宠物 APNG 管线 v2
+"""即梦视频 → 透明宠物 APNG 管线 v4
 用法: python3 process_jimeng.py <video.mp4> <输出.apng> [fade帧数]
+
+v4 改进 (暗橄榄绿幕适配):
+- 绿 mask 加亮度地板 v>0.50: 豆包把绿幕渲染成亮橄榄绿(v≥0.51), 而猪身上的菜叶/
+  腿部绿调暗部更暗(v≤0.50); 只抠"亮绿"、保住"暗绿", 菜叶不再连通背景被整块抠走
+  (修复走路/待机时菜叶逐帧闪烁), 腿部暗部同理保留
+- 副作用(可接受): 地面阴影的暗核心(v<0.50)保留为脚下软接触阴影
 
 v2 改进:
 - 连通域抠像(scipy): 只抠与边缘连通的绿幕, 身体不受影响
@@ -31,7 +37,7 @@ def extract(video):
 
 
 def chroma_key(img):
-    """v2: 连通域绿幕抠像 + despill + 边缘半透明"""
+    """v3: 腐蚀防连坐 + 连通域绿幕抠像 + 边界带 despill"""
     im = np.asarray(img.convert("RGB")).astype(np.float32) / 255.0
     r, g, b = im[..., 0], im[..., 1], im[..., 2]
     mx, mn = im.max(-1), im.min(-1)
@@ -47,7 +53,9 @@ def chroma_key(img):
     bm = m & (b >= mx) & ~gm & ~rm
     h[bm] = (4.0 + (r[bm] - g[bm]) / d[bm]) / 6.0
 
-    green = (h >= 0.17) & (h <= 0.53) & (s >= 0.13) & (v > 0.08)
+    # v4: 亮度地板 0.50 —— 背景是亮橄榄绿(v≥0.51), 猪的菜叶/暗部更暗(v≤0.50);
+    # 只抠亮绿, 暗绿的猪身部分不再连通背景, 菜叶/腿部暗部稳定保留
+    green = (h >= 0.17) & (h <= 0.53) & (s >= 0.13) & (v > 0.50)
     labels, _ = ndimage.label(green)
     edge = set(labels[0, :]) | set(labels[-1, :]) | set(labels[:, 0]) | set(labels[:, -1])
     edge.discard(0)
