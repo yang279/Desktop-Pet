@@ -118,14 +118,22 @@ export async function chatWithAI(
   cfg: AIConfig,
   messages: ChatMsg[]
 ): Promise<string> {
-  return invoke<string>("chat", {
-    req: {
-      baseUrl: cfg.baseUrl,
-      apiKey: cfg.apiKey,
-      model: cfg.model,
-      messages,
-    },
-  });
+  // 网络抖动自动重试一次(800ms 退避)
+  try {
+    return await invoke<string>("chat", {
+      req: { baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model, messages },
+    });
+  } catch (first) {
+    await new Promise((r) => setTimeout(r, 800));
+    try {
+      return await invoke<string>("chat", {
+        req: { baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model, messages },
+      });
+    } catch (second) {
+      // 两次都失败: 合并错误抛出(标注重试过)
+      throw new Error(`${String(first).slice(0, 80)}（重试仍失败）`);
+    }
+  }
 }
 
 export const IDLE_TOPICS = [

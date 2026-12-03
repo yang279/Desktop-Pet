@@ -334,7 +334,7 @@ async function sendChat() {
     maybeSummarize(); // 后台异步压缩记忆, 不阻塞
   } catch (e) {
     chatHistory.pop();
-    showSpeech(`说不了话啦：${String(e).slice(0, 80)}`);
+    showSpeech(`说不了话啦：${String(e).slice(0, 160)}`);
   }
 }
 

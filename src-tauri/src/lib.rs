@@ -61,13 +61,17 @@ async fn chat(req: ChatRequest) -> Result<String, String> {
         .json(&body)
         .send()
         .await
-        .map_err(|e| format!("请求失败: {}", truncate(&e.to_string(), 160)))?;
+        .map_err(|e| {
+            eprintln!("[chat] 请求失败: {}", e);
+            format!("请求失败: {}", truncate(&e.to_string(), 160))
+        })?;
     let status = resp.status();
     let text = resp
         .text()
         .await
         .map_err(|e| e.to_string())?;
     if !status.is_success() {
+        eprintln!("[chat] HTTP {}: {}", status, &text[..text.len().min(400)]);
         return Err(format!("HTTP {}: {}", status, truncate(&text, 200)));
     }
     let v: serde_json::Value =
