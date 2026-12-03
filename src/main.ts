@@ -5,9 +5,22 @@ import {
 } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import {
+  isPermissionGranted,
+  requestPermission,
+  sendNotification,
+} from "@tauri-apps/plugin-notification";
 import { pets, type Pet } from "./pets";
 import { foods } from "./foods";
 import { getState, feedPet, pokePet } from "./state";
+import {
+  loadTodos,
+  saveTodos,
+  parseDueText,
+  todosToRemind,
+  dueLabel,
+  type Todo,
+} from "./todos";
 import {
   loadAIConfig,
   chatWithAI,
@@ -31,6 +44,9 @@ const hudEl = document.querySelector<HTMLDivElement>("#hud")!;
 const speechBubbleEl = document.querySelector<HTMLDivElement>("#speech-bubble")!;
 const chatBoxEl = document.querySelector<HTMLDivElement>("#chat-box")!;
 const chatInputEl = document.querySelector<HTMLInputElement>("#chat-input")!;
+const todoBoxEl = document.querySelector<HTMLDivElement>("#todo-box")!;
+const todoInputEl = document.querySelector<HTMLInputElement>("#todo-input")!;
+const todoListBoxEl = document.querySelector<HTMLDivElement>("#todo-list-box")!;
 const bubblesEl = document.querySelector<HTMLDivElement>("#bubbles")!;
 const nameTagEl = document.querySelector<HTMLDivElement>("#name-tag")!;
 
@@ -128,10 +144,31 @@ function poke() {
   petEl.classList.add("poked");
 }
 
+/* ---- 系统通知 ---- */
+
+let hungerNotified = false;
+
+async function notify(title: string, body: string) {
+  try {
+    let ok = await isPermissionGranted();
+    if (!ok) ok = (await requestPermission()) === "granted";
+    if (ok) sendNotification({ title, body });
+  } catch {
+    /* ignore */
+  }
+}
+
 function updateHud() {
   const st = getState(currentPet.id);
   nameTagEl.textContent = displayName(currentPet.id);
   petEl.classList.toggle("hungry", st.hunger < 30);
+  // 饿极了通知(每会话一次, 喂饱后重置)
+  if (st.hunger < 10 && !hungerNotified) {
+    hungerNotified = true;
+    notify("宠物快饿坏了 🐷", "饱食度见底啦，右键喂点吃的吧！");
+    showSpeech("肚子扁扁的…快给我吃的嘛 🥺");
+  }
+  if (st.hunger > 30) hungerNotified = false;
 }
 
 function spawnEmoji(emoji: string, cls = "bubble-heart") {
@@ -304,6 +341,92 @@ async function doIdle() {
   } catch {
     /* ignore */
   }
+}
+
+/* ---- 待办事项 ---- */
+
+let todos: Todo[] = loadTodos();
+
+function openTodoAdd() {
+  chatBoxEl.classList.add("hidden");
+  todoListBoxEl.classList.add("hidden");
+  todoBoxEl.classList.remove("hidden");
+  todoInputEl.value = "";
+  todoInputEl.focus();
+}
+
+function addTodo() {
+  const raw = todoInputEl.value.trim();
+  if (!raw) return;
+  todoInputEl.value = "";
+  todoBoxEl.classList.add("hidden");
+  const { body, due } = parseDueText(raw);
+  todos.push({
+    id: `t${Date.now()}${Math.floor(Math.random() * 1000)}`,
+    text: body,
+    due,
+    done: false,
+    createdAt: Date.now(),
+    lastReminded: 0,
+  });
+  saveTodos(todos);
+  showSpeech(due ? `记下啦！「${body}」${dueLabel(due)}我会提醒你 📝` : `记下啦！「${body}」📋`);
+}
+
+function renderTodoList() {
+  const pending = todos.filter((t) => !t.done);
+  const done = todos.filter((t) => t.done);
+  const item = (t: Todo) => `
+    <div class="todo-item${t.done ? " done" : ""}" data-id="${t.id}">
+      <span class="todo-check">${t.done ? "☑" : "☐"}</span>
+      <span class="todo-text">${t.text}</span>
+      ${t.due ? `<span class="todo-due${t.due < Date.now() && !t.done ? " overdue" : ""}">${dueLabel(t.due)}</span>` : ""}
+      <button class="todo-del" data-del="${t.id}" title="删除">✕</button>
+    </div>`;
+  todoListBoxEl.innerHTML = `
+    <div class="todo-title">📋 待办清单（${pending.length} 项未完成）</div>
+    ${pending.length || done.length ? pending.map(item).join("") + done.map(item).join("") : '<div class="todo-empty">空空如也～右键「添加待办」记点事情吧</div>'}
+  `;
+}
+
+function openTodoList() {
+  chatBoxEl.classList.add("hidden");
+  todoBoxEl.classList.add("hidden");
+  renderTodoList();
+  todoListBoxEl.classList.remove("hidden");
+  window.setTimeout(() => todoListBoxEl.classList.add("hidden"), 15000);
+}
+
+todoListBoxEl.addEventListener("click", (e) => {
+  const del = (e.target as HTMLElement).closest<HTMLElement>(".todo-del");
+  if (del) {
+    todos = todos.filter((t) => t.id !== del.dataset.del);
+    saveTodos(todos);
+    renderTodoList();
+    return;
+  }
+  const row = (e.target as HTMLElement).closest<HTMLElement>(".todo-item");
+  if (row) {
+    const t = todos.find((x) => x.id === row.dataset.id);
+    if (t) {
+      t.done = !t.done;
+      if (t.done) t.lastReminded = Date.now(); // 完成后不再提醒
+      saveTodos(todos);
+      renderTodoList();
+    }
+  }
+});
+
+/** 提醒循环: 每 60s 检查到期待办, 气泡 + 系统通知 */
+function checkTodoReminders() {
+  const due = todosToRemind(todos);
+  for (const t of due) {
+    t.lastReminded = Date.now();
+    const overdue = t.due! < Date.now();
+    showSpeech(overdue ? `「${t.text}」已经过期啦，别忘了！⏰` : `快到时间咯：「${t.text}」⏰`);
+    notify(overdue ? "待办已过期 ⏰" : "待办快到期 ⏰", t.text);
+  }
+  if (due.length) saveTodos(todos);
 }
 
 /* ---- 散步 ---- */
@@ -585,6 +708,12 @@ window.addEventListener("DOMContentLoaded", () => {
       await appWindow.show();
       showSpeech("（抬头看天中…）", true);
       queryWeather(true);
+    } else if (id === "todo-add") {
+      await appWindow.show();
+      openTodoAdd();
+    } else if (id === "todo-list") {
+      await appWindow.show();
+      openTodoList();
     } else if (id === "settings") {
       invoke("open_settings").catch(() => {
         /* ignore */
@@ -691,4 +820,16 @@ window.addEventListener("DOMContentLoaded", () => {
   chatInputEl.addEventListener("blur", () => {
     window.setTimeout(() => chatBoxEl.classList.add("hidden"), 2000);
   });
+
+  // 待办输入
+  todoInputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") addTodo();
+    else if (e.key === "Escape") todoBoxEl.classList.add("hidden");
+  });
+  todoInputEl.addEventListener("blur", () => {
+    window.setTimeout(() => todoBoxEl.classList.add("hidden"), 3000);
+  });
+
+  // 待办提醒循环
+  window.setInterval(checkTodoReminders, 60_000);
 });

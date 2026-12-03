@@ -172,6 +172,7 @@ async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![chat, open_settings, show_pet_menu, weather])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -216,6 +217,8 @@ pub fn run() {
             let c_food_meat = MenuItem::with_id(app, "feed:meat", "🍖 肉 (+30饱 +3❤)", true, None::<&str>)?;
             let c_chat = MenuItem::with_id(app, "chat", "💬 聊天", true, None::<&str>)?;
             let c_weather = MenuItem::with_id(app, "weather", "🌤️ 查天气", true, None::<&str>)?;
+            let c_todo_add = MenuItem::with_id(app, "todo-add", "📝 添加待办", true, None::<&str>)?;
+            let c_todo_list = MenuItem::with_id(app, "todo-list", "📋 待办清单", true, None::<&str>)?;
             let c_quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
 
             let context_menu = Menu::with_items(
@@ -228,6 +231,8 @@ pub fn run() {
                     &PredefinedMenuItem::separator(app)?,
                     &c_chat,
                     &c_weather,
+                    &c_todo_add,
+                    &c_todo_list,
                     &PredefinedMenuItem::separator(app)?,
                     &c_quit,
                 ],
