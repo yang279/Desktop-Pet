@@ -20,8 +20,9 @@ body {
   height: 100%;
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
+  padding-bottom: 8px;
 }
 
 #pet {
@@ -122,7 +123,7 @@ body {
 
 #hud {
   position: absolute;
-  top: 58px;
+  top: 134px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -244,7 +245,9 @@ body {
 
 #speech-bubble {
   position: absolute;
-  top: 88px;
+  top: 36px;
+  max-height: 90px;
+  overflow: hidden;
   left: 50%;
   transform: translateX(-50%);
   max-width: 216px;

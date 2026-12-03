@@ -176,7 +176,7 @@ function spawnEmoji(emoji: string, cls = "bubble-heart") {
   el.className = cls;
   el.textContent = emoji;
   el.style.left = `${90 + Math.random() * 60}px`;
-  el.style.top = `${60 + Math.random() * 40}px`;
+  el.style.top = `${175 + Math.random() * 40}px`;
   bubblesEl.appendChild(el);
   window.setTimeout(() => el.remove(), 2000);
 }
@@ -196,7 +196,7 @@ function feed(foodId: string) {
   foodEl.className = "bubble-food";
   foodEl.textContent = food.emoji;
   foodEl.style.left = "120px";
-  foodEl.style.top = "18px";
+  foodEl.style.top = "60px";
   bubblesEl.appendChild(foodEl);
   window.setTimeout(() => foodEl.remove(), 800);
 
@@ -484,7 +484,7 @@ async function walkStep() {
   let x = pos.x / scaleFactor;
   let y = pos.y / scaleFactor;
   const W = 240;
-  const H = 240;
+  const H = 340;
 
   if (restTicks > 0) {
     // 停留: 静止播 idle; 最后时刻选好新方向, 下一帧才起步(不闪走路动画)
@@ -622,7 +622,7 @@ async function throwStep() {
   let x = pos.x / scaleFactor;
   let y = pos.y / scaleFactor;
   const W = 240;
-  const H = 240;
+  const H = 340;
 
   // 重力 + 水平摩擦
   throwVY += 0.05;

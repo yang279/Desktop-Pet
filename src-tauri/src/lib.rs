@@ -211,7 +211,7 @@ pub fn run() {
                     let scale = monitor.scale_factor();
                     let wa = monitor.work_area();
                     let w = (240.0 * scale) as i32;
-                    let h = (240.0 * scale) as i32;
+                    let h = (340.0 * scale) as i32;
                     let x = (wa.position.x + wa.size.width as i32 - w).max(wa.position.x);
                     let y = (wa.position.y + wa.size.height as i32 - h).max(wa.position.y);
                     let _ = win.set_position(tauri::PhysicalPosition::new(x, y));
