@@ -99,6 +99,23 @@ function cancelWalkResume(): boolean {
   return had;
 }
 
+/** 点击回应: 暂停散步播一段戳反应动画后回待机; 甩抛/游戏/拖拽放置后不触发 */
+let pokeAnimTimer: number | undefined;
+function playPokeAnim() {
+  if (!currentPet.anims.poke) return;
+  if (throwing || gameMode !== "none" || petEl.classList.contains("grabbed") || petEl.classList.contains("dropped")) return;
+  if (pokeAnimTimer) clearTimeout(pokeAnimTimer);
+  const wasWalking = walking || cancelWalkResume();
+  if (walking) stopWalk();
+  setAnim("poke");
+  extraUntil = Date.now() + 2200; // 播放期间压制随机小动作
+  pokeAnimTimer = window.setTimeout(() => {
+    pokeAnimTimer = undefined;
+    if (animState === "poke") setAnim(idleAnim());
+    if (wasWalking) scheduleWalkResume(200);
+  }, 2200);
+}
+
 function loadNames(): Record<string, string> {
   try {
     const raw = localStorage.getItem(NAMES_KEY);
@@ -115,12 +132,18 @@ function displayName(id: string): string {
   return customNames[id] || pets.find((p) => p.id === id)?.name || "";
 }
 
-type AnimState = "idle" | "walkLeft" | "walkRight" | "eat" | string;
+type AnimState = "idle" | "idleLeft" | "idleRight" | "walkLeft" | "walkRight" | "eat" | string;
 let animState: AnimState = "idle";
 let lastWalkDir: "walkLeft" | "walkRight" = "walkRight";
 
+/** 方向感知待机: 朝上次行走方向站立(素材缺失时回退 idle) */
+function idleAnim(): AnimState {
+  if (lastWalkDir === "walkLeft") return currentPet.anims.idleLeft ? "idleLeft" : "idle";
+  return currentPet.anims.idleRight ? "idleRight" : "idle";
+}
+
 /** 随机小动作槽位 */
-const EXTRA_KEYS = ["yawn", "stretch", "look", "wag", "charm"];
+const EXTRA_KEYS = ["yawn", "stretch", "look", "wag", "charm", "interact"];
 let extrasEnabled = false;
 let extraTimer: number | undefined;
 let extraUntil = 0;
@@ -176,14 +199,14 @@ function scheduleExtras() {
   // 每 12 秒一次机会, 30% 概率触发 → 平均约 40 秒一个小动作
   extraTimer = window.setInterval(() => {
     if (Date.now() < extraUntil) return;
-    if (animState !== "idle") return;
+    if (animState !== "idle" && animState !== "idleLeft" && animState !== "idleRight") return;
     if (petEl.classList.contains("grabbed") || throwing) return;
     if (Math.random() > 0.3) return;
     const key = EXTRA_KEYS[Math.floor(Math.random() * EXTRA_KEYS.length)];
     setAnim(key);
     extraUntil = Date.now() + 3000; // 动作展示 3 秒
     window.setTimeout(() => {
-      if (animState === key) setAnim("idle");
+      if (animState === key) setAnim(idleAnim());
     }, 3000);
   }, 12000);
 }
@@ -556,6 +579,19 @@ function newDirection(x: number, y: number, bounds: { left: number; top: number;
   setVelFromAngle();
 }
 
+/** 走一段路停下时顺势表演一个随机小动作(互动/日常), 否则散步节奏里永远看不到这些动画 */
+function maybePerformDuringRest() {
+  if (!extrasEnabled) return;
+  if (Math.random() > 0.4) return; // 40% 的停顿带表演, 平均散步 ~10 秒看一个动作
+  const anims = currentPet.anims as unknown as Record<string, string | undefined>;
+  const keys = EXTRA_KEYS.filter((k) => anims[k] && anims[k] !== currentPet.anims.idle);
+  if (!keys.length) return;
+  const key = keys[Math.floor(Math.random() * keys.length)];
+  setAnim(key);
+  extraUntil = Date.now() + 3000;
+  restTicks = Math.max(restTicks, 85); // 延长停顿, 让动作完整播完再起步
+}
+
 async function walkStep() {
   const bounds = await getBounds();
   if (!bounds) return;
@@ -573,7 +609,8 @@ async function walkStep() {
     if (restTicks === 0) {
       newDirection(x, y, bounds);
     }
-    setAnim("idle");
+    // 随机小动作/一次性动画播放期间(extraUntil 窗口内)不抢切回 idle
+    if (Date.now() >= extraUntil) setAnim(idleAnim());
     return;
   }
 
@@ -585,9 +622,10 @@ async function walkStep() {
 
   let resting = false;
   if (Math.random() < 0.016) {
-    // 随机小憩 1~4 秒
-    restTicks = 25 + Math.floor(Math.random() * 75);
+    // 随机小憩 2~7 秒(停久一点, 散步占比下降, 也给随机动作留出戏份)
+    restTicks = 50 + Math.floor(Math.random() * 120);
     resting = true;
+    maybePerformDuringRest();
   } else if (
     x <= bounds.left + 4 ||
     y <= bounds.top + 4 ||
@@ -604,7 +642,7 @@ async function walkStep() {
   if (resting) {
     velX = 0;
     velY = 0;
-    setAnim("idle");
+    if (Date.now() >= extraUntil) setAnim(idleAnim());
   } else {
     // 只在真实水平移动时播走路动画(避免"有动画没移动")
     if (velX > 0.12) {
@@ -612,7 +650,7 @@ async function walkStep() {
     } else if (velX < -0.12) {
       lastWalkDir = "walkLeft";
     }
-    setAnim(Math.abs(velX) > 0.12 ? lastWalkDir : "idle");
+    if (Date.now() >= extraUntil) setAnim(Math.abs(velX) > 0.12 ? lastWalkDir : idleAnim());
   }
 
   await appWindow.setPosition(new LogicalPosition(Math.round(x), Math.round(y)));
@@ -667,7 +705,7 @@ function startGame(mode: Exclude<GameMode, "none">) {
     onMove: (vx: number) => {
       if (vx > 0.5) lastWalkDir = "walkRight";
       else if (vx < -0.5) lastWalkDir = "walkLeft";
-      setAnim(Math.abs(vx) > 0.5 ? lastWalkDir : "idle");
+      setAnim(Math.abs(vx) > 0.5 ? lastWalkDir : idleAnim());
     },
     onEnd: (summary: string) => {
       stopGame(false);
@@ -693,7 +731,7 @@ function stopGame(showSummary: boolean) {
     gameInstance = null;
   }
   gameMode = "none";
-  setAnim("idle");
+  setAnim(idleAnim());
   if (resumeWalkAfterDrag) {
     resumeWalkAfterDrag = false;
     scheduleWalkResume(800);
@@ -843,6 +881,7 @@ function endThrow() {
     throwTimer = undefined;
   }
   // 落地弹跳 + 恢复散步
+  setAnim(idleAnim());
   petEl.classList.add("dropped");
   window.setTimeout(() => petEl.classList.remove("dropped"), 500);
   if (resumeWalkAfterDrag) {
@@ -948,8 +987,8 @@ window.addEventListener("DOMContentLoaded", () => {
     }
     // 拖拽开始: 收起所有浮层(气泡/输入框/清单)
     exclusiveKeep("none");
-    // 抓起后停止走路动画（APNG 会持续循环，必须显式切回 idle）
-    setAnim("idle");
+    // 抓起后播被拎起挣扎动画(素材缺失时回退待机; APNG 持续循环, 松手/落地需显式切回)
+    setAnim(currentPet.anims.grabbed ? "grabbed" : idleAnim());
     petEl.classList.add("grabbed");
     trackingMove = true;
     moveTrail.length = 0;
@@ -968,8 +1007,11 @@ window.addEventListener("DOMContentLoaded", () => {
     const v = releaseVelocity();
     if (startThrow(v.x, v.y)) {
       downPos = null;
-      return; // 甩抛接管, 落地后自行恢复
+      return; // 甩抛接管(挣扎动画飞行途中继续播), 落地后自行恢复
     }
+
+    // 普通放置: 停止挣扎, 回到待机
+    setAnim(idleAnim());
 
     if (downPos) {
       const p = await appWindow.outerPosition();
@@ -991,6 +1033,7 @@ window.addEventListener("DOMContentLoaded", () => {
     pokePet(currentPet.id);
     updateHud();
     if (Math.random() < 0.4) spawnHearts(1);
+    playPokeAnim();
   });
 
   stageEl.addEventListener("contextmenu", (e) => {
