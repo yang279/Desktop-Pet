@@ -614,36 +614,60 @@ async function throwStep() {
   x += throwVX;
   y += throwVY;
 
-  // 边缘反弹(能量衰减)
+  // 边缘反弹: 保留更多能量 + 最小反弹速度(防贴墙滑落), 有弹感
   let bounced = false;
   if (x <= 4) {
     x = 4;
-    throwVX = Math.abs(throwVX) * 0.6;
+    throwVX = Math.max(Math.abs(throwVX) * 0.72, 0.8);
     bounced = true;
   }
   if (x + W >= bounds.w - 4) {
     x = bounds.w - W - 4;
-    throwVX = -Math.abs(throwVX) * 0.6;
+    throwVX = -Math.max(Math.abs(throwVX) * 0.72, 0.8);
     bounced = true;
   }
   if (y <= 4) {
     y = 4;
-    throwVY = Math.abs(throwVY) * 0.6;
+    throwVY = Math.max(Math.abs(throwVY) * 0.7, 0.8);
     bounced = true;
   }
   if (y + H >= bounds.h - 4) {
     y = bounds.h - H - 4;
-    throwVY = -Math.abs(throwVY) * 0.55;
+    if (Math.hypot(throwVX, throwVY) > 1.2) {
+      // 还有能量: 弹起(最小弹跳速度, 肉眼可见)
+      throwVY = -Math.max(Math.abs(throwVY) * 0.62, 1.0);
+    } else {
+      throwVY = 0; // 能量耗尽: 贴地滑行至停
+    }
     bounced = true;
   }
 
   await appWindow.setPosition(new LogicalPosition(Math.round(x), Math.round(y)));
+
+  // 途中被抓住(cancelThrow)后, 本轮不再有后续动作
+  if (!throwing) return;
+
+  if (bounced) {
+    // 撞击反馈: Q 弹动画 + 星星特效
+    poke();
+    spawnEmoji("💫");
+  }
 
   // 落地静止: 速度耗尽且贴底/反弹后过小
   const slow = Math.hypot(throwVX, throwVY) < 0.35;
   const onGround = y + H >= bounds.h - 6;
   if ((slow && onGround) || (bounced && slow) || Math.hypot(throwVX, throwVY) < 0.15) {
     endThrow();
+  }
+}
+
+/** 甩抛途中被用户按住: 立即停物理, 交给拖拽; 不做落地动画, 保留散步恢复标志 */
+function cancelThrow() {
+  if (!throwing) return;
+  throwing = false;
+  if (throwTimer) {
+    clearInterval(throwTimer);
+    throwTimer = undefined;
   }
 }
 
@@ -746,9 +770,14 @@ window.addEventListener("DOMContentLoaded", () => {
 
   stageEl.addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
-    // 拖拽期间暂停散步：系统拖拽与散步定时器同时改窗口位置会互相打架（抽动）
-    resumeWalkAfterDrag = walking;
-    if (walking) stopWalk();
+    if (throwing) {
+      // 甩抛途中被抓住: 立即停物理交给拖拽(保留散步恢复标志不被覆盖)
+      cancelThrow();
+    } else {
+      // 拖拽期间暂停散步：系统拖拽与散步定时器同时改窗口位置会互相打架（抽动）
+      resumeWalkAfterDrag = walking;
+      if (walking) stopWalk();
+    }
     // 抓起后停止走路动画（APNG 会持续循环，必须显式切回 idle）
     setAnim("idle");
     petEl.classList.add("grabbed");
