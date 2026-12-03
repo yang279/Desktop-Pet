@@ -102,7 +102,7 @@ function scheduleExtras() {
   extraTimer = window.setInterval(() => {
     if (Date.now() < extraUntil) return;
     if (animState !== "idle") return;
-    if (petEl.classList.contains("grabbed")) return;
+    if (petEl.classList.contains("grabbed") || throwing) return;
     if (Math.random() > 0.3) return;
     const key = EXTRA_KEYS[Math.floor(Math.random() * EXTRA_KEYS.length)];
     setAnim(key);
@@ -365,6 +365,120 @@ function stopWalk() {
   }
 }
 
+/* ---- 甩抛惯性物理 ---- */
+
+const moveTrail: { t: number; x: number; y: number }[] = [];
+let trackingMove = false;
+let throwing = false;
+let throwTimer: number | undefined;
+let throwVX = 0;
+let throwVY = 0;
+let throwInFlight = false;
+
+function releaseVelocity(): { x: number; y: number } {
+  const now = Date.now();
+  const recent = moveTrail.filter((p) => now - p.t <= 120);
+  if (recent.length < 2) return { x: 0, y: 0 };
+  const first = recent[0];
+  const last = recent[recent.length - 1];
+  const dt = Math.max(last.t - first.t, 1);
+  let vx = ((last.x - first.x) / dt) * 40 / scaleFactor;
+  let vy = ((last.y - first.y) / dt) * 40 / scaleFactor;
+  const speed = Math.hypot(vx, vy);
+  const MAX = 10; // px/tick 上限
+  if (speed > MAX) {
+    vx = (vx / speed) * MAX;
+    vy = (vy / speed) * MAX;
+  }
+  return { x: vx, y: vy };
+}
+
+function startThrow(vx: number, vy: number): boolean {
+  if (throwing) return true;
+  if (Math.hypot(vx, vy) < 1.6) return false; // 速度太小, 视为普通放置
+  throwing = true;
+  throwVX = vx;
+  throwVY = vy;
+  throwTimer = window.setInterval(() => {
+    if (throwInFlight) return;
+    throwInFlight = true;
+    throwStep().finally(() => {
+      throwInFlight = false;
+    });
+  }, 40);
+  return true;
+}
+
+async function throwStep() {
+  const bounds = await getBounds();
+  if (!bounds) {
+    endThrow();
+    return;
+  }
+  const pos = await appWindow.outerPosition();
+  let x = pos.x / scaleFactor;
+  let y = pos.y / scaleFactor;
+  const W = 240;
+  const H = 240;
+
+  // 重力 + 水平摩擦
+  throwVY += 0.05;
+  throwVX *= 0.95;
+
+  x += throwVX;
+  y += throwVY;
+
+  // 边缘反弹(能量衰减)
+  let bounced = false;
+  if (x <= 4) {
+    x = 4;
+    throwVX = Math.abs(throwVX) * 0.6;
+    bounced = true;
+  }
+  if (x + W >= bounds.w - 4) {
+    x = bounds.w - W - 4;
+    throwVX = -Math.abs(throwVX) * 0.6;
+    bounced = true;
+  }
+  if (y <= 4) {
+    y = 4;
+    throwVY = Math.abs(throwVY) * 0.6;
+    bounced = true;
+  }
+  if (y + H >= bounds.h - 4) {
+    y = bounds.h - H - 4;
+    throwVY = -Math.abs(throwVY) * 0.55;
+    bounced = true;
+  }
+
+  await appWindow.setPosition(new LogicalPosition(Math.round(x), Math.round(y)));
+
+  // 落地静止: 速度耗尽且贴底/反弹后过小
+  const slow = Math.hypot(throwVX, throwVY) < 0.35;
+  const onGround = y + H >= bounds.h - 6;
+  if ((slow && onGround) || (bounced && slow) || Math.hypot(throwVX, throwVY) < 0.15) {
+    endThrow();
+  }
+}
+
+function endThrow() {
+  if (!throwing) return;
+  throwing = false;
+  if (throwTimer) {
+    clearInterval(throwTimer);
+    throwTimer = undefined;
+  }
+  // 落地弹跳 + 恢复散步
+  petEl.classList.add("dropped");
+  window.setTimeout(() => petEl.classList.remove("dropped"), 500);
+  if (resumeWalkAfterDrag) {
+    resumeWalkAfterDrag = false;
+    window.setTimeout(() => {
+      if (localStorage.getItem("walking") !== "off") startWalk();
+    }, 700);
+  }
+}
+
 /* ---- 配置应用 ---- */
 
 function applyConfig() {
@@ -426,6 +540,14 @@ window.addEventListener("DOMContentLoaded", () => {
 
   window.setInterval(updateHud, 30000);
 
+  /* ---- 甩抛惯性: 拖拽期间用窗口移动事件采样轨迹, 松手按释放速度抛飞 ---- */
+  appWindow.onMoved((e) => {
+    if (!trackingMove) return;
+    const now = Date.now();
+    moveTrail.push({ t: now, x: e.payload.x, y: e.payload.y });
+    while (moveTrail.length > 2 && now - moveTrail[0].t > 600) moveTrail.shift();
+  });
+
   stageEl.addEventListener("mousedown", (e) => {
     if (e.button !== 0) return;
     // 拖拽期间暂停散步：系统拖拽与散步定时器同时改窗口位置会互相打架（抽动）
@@ -434,14 +556,26 @@ window.addEventListener("DOMContentLoaded", () => {
     // 抓起后停止走路动画（APNG 会持续循环，必须显式切回 idle）
     setAnim("idle");
     petEl.classList.add("grabbed");
+    trackingMove = true;
+    moveTrail.length = 0;
     appWindow.outerPosition().then((p) => {
       downPos = { x: p.x, y: p.y };
+      moveTrail.push({ t: Date.now(), x: p.x, y: p.y });
     });
     appWindow.startDragging();
   });
 
   window.addEventListener("mouseup", async () => {
     petEl.classList.remove("grabbed");
+    trackingMove = false;
+
+    // 计算释放速度(最近 120ms 平均), 足够快则进入甩抛
+    const v = releaseVelocity();
+    if (startThrow(v.x, v.y)) {
+      downPos = null;
+      return; // 甩抛接管, 落地后自行恢复
+    }
+
     if (downPos) {
       const p = await appWindow.outerPosition();
       if (Math.abs(p.x - downPos.x) > 2 || Math.abs(p.y - downPos.y) > 2) {
