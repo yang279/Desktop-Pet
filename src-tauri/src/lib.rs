@@ -103,30 +103,57 @@ fn weather_desc(code: i64) -> &'static str {
 }
 
 #[tauri::command]
-async fn weather() -> Result<WeatherInfo, String> {
+async fn weather(city: Option<String>) -> Result<WeatherInfo, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(12))
         .build()
         .map_err(|e| e.to_string())?;
-    // IP 粗定位(免 key)
-    let loc: serde_json::Value = client
-        .get("https://ipapi.co/json/")
-        .send()
-        .await
-        .map_err(|e| format!("定位失败: {}", truncate(&e.to_string(), 80)))?
-        .json()
-        .await
-        .map_err(|e| format!("定位解析失败: {}", e))?;
-    let lat = loc["latitude"].as_f64().ok_or("定位失败(无经纬度)")?;
-    let lon = loc["longitude"].as_f64().ok_or("定位失败(无经纬度)")?;
-    let city = loc["city"].as_str().unwrap_or("未知城市").to_string();
+
+    let (lat, lon, city_name) = if let Some(c) = city.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        // 用户指定城市: Open-Meteo 地理编码(免 key, 支持中文)
+        let geo: serde_json::Value = client
+            .get("https://geocoding-api.open-meteo.com/v1/search")
+            .query(&[("name", c.as_str()), ("count", "1"), ("language", "zh")])
+            .send()
+            .await
+            .map_err(|e| format!("城市查询失败: {}", truncate(&e.to_string(), 80)))?
+            .json()
+            .await
+            .map_err(|e| format!("城市解析失败: {}", e))?;
+        let r = geo["results"]
+            .as_array()
+            .and_then(|a| a.first())
+            .ok_or_else(|| format!("找不到城市「{}」，试试更大范围的名字", c))?;
+        (
+            r["latitude"].as_f64().ok_or("城市解析失败")?,
+            r["longitude"].as_f64().ok_or("城市解析失败")?,
+            r["name"].as_str().unwrap_or(c.as_str()).to_string(),
+        )
+    } else {
+        // 回退: IP 粗定位(免 key)
+        let loc: serde_json::Value = client
+            .get("https://ipapi.co/json/")
+            .send()
+            .await
+            .map_err(|e| format!("定位失败: {}", truncate(&e.to_string(), 80)))?
+            .json()
+            .await
+            .map_err(|e| format!("定位解析失败: {}", e))?;
+        (
+            loc["latitude"].as_f64().ok_or("定位失败(无经纬度)")?,
+            loc["longitude"].as_f64().ok_or("定位失败(无经纬度)")?,
+            loc["city"].as_str().unwrap_or("未知城市").to_string(),
+        )
+    };
+
     // Open-Meteo 免 key
-    let url = format!(
-        "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&current_weather=true",
-        lat, lon
-    );
     let w: serde_json::Value = client
-        .get(&url)
+        .get("https://api.open-meteo.com/v1/forecast")
+        .query(&[
+            ("latitude", lat.to_string()),
+            ("longitude", lon.to_string()),
+            ("current_weather", "true".to_string()),
+        ])
         .send()
         .await
         .map_err(|e| format!("天气请求失败: {}", truncate(&e.to_string(), 80)))?
@@ -135,7 +162,7 @@ async fn weather() -> Result<WeatherInfo, String> {
         .map_err(|e| format!("天气解析失败: {}", e))?;
     let cw = &w["current_weather"];
     Ok(WeatherInfo {
-        city,
+        city: city_name,
         temperature: cw["temperature"].as_f64().unwrap_or(0.0),
         description: weather_desc(cw["weathercode"].as_i64().unwrap_or(-1)).to_string(),
         windspeed: cw["windspeed"].as_f64().unwrap_or(0.0),

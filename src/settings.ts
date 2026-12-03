@@ -20,6 +20,7 @@ const sizePicker = document.querySelector<HTMLDivElement>("#size-picker")!;
 const petNameInput = document.querySelector<HTMLInputElement>("#pet-name")!;
 const walkToggle = document.querySelector<HTMLInputElement>("#walk-toggle")!;
 const extrasToggle = document.querySelector<HTMLInputElement>("#extras-toggle")!;
+const weatherCityInput = document.querySelector<HTMLInputElement>("#weather-city")!;
 const aiToggle = document.querySelector<HTMLInputElement>("#ai-toggle")!;
 const idleFreqEl = document.querySelector<HTMLDivElement>("#idle-freq")!;
 const aiBaseUrl = document.querySelector<HTMLInputElement>("#ai-baseurl")!;
@@ -65,6 +66,7 @@ function fill() {
   const walking = localStorage.getItem("walking") !== "off";
   walkToggle.checked = walking;
   extrasToggle.checked = localStorage.getItem("extras") === "on";
+  weatherCityInput.value = localStorage.getItem("weather_city") || "";
   const cfg = loadAIConfig();
   aiToggle.checked = cfg.enabled;
   aiBaseUrl.value = cfg.baseUrl || DEFAULT_AI_CONFIG.baseUrl;
@@ -92,6 +94,7 @@ async function save() {
   localStorage.setItem("size", String(selectedSize));
   localStorage.setItem("walking", walkToggle.checked ? "on" : "off");
   localStorage.setItem("extras", extrasToggle.checked ? "on" : "off");
+  localStorage.setItem("weather_city", weatherCityInput.value.trim());
 
   const names = loadNames();
   const v = petNameInput.value.trim();

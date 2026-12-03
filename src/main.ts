@@ -233,7 +233,8 @@ let lastWeather: { at: number; info: WeatherInfo } | null = null;
 
 async function queryWeather(manual = true) {
   try {
-    const info = await invoke<WeatherInfo>("weather");
+    const city = localStorage.getItem("weather_city")?.trim() || null;
+    const info = await invoke<WeatherInfo>("weather", { city });
     lastWeather = { at: Date.now(), info };
     if (manual) {
       showSpeech(
