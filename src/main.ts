@@ -1,6 +1,7 @@
 import {
   getCurrentWindow,
   currentMonitor,
+  cursorPosition,
   LogicalPosition,
 } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
@@ -886,6 +887,63 @@ window.addEventListener("DOMContentLoaded", () => {
   todoInputEl.addEventListener("blur", () => {
     window.setTimeout(() => todoBoxEl.classList.add("hidden"), 3000);
   });
+
+  /* ---- 点击穿透: 只有宠物本体/名牌/打开的UI可交互, 窗口空白区域穿透到桌面 ---- */
+  let lastIgnore: boolean | null = null;
+
+  const uiOpen = () =>
+    !chatBoxEl.classList.contains("hidden") ||
+    !todoBoxEl.classList.contains("hidden") ||
+    !todoListBoxEl.classList.contains("hidden");
+
+  async function updateHitTest() {
+    let hit: boolean;
+    if (petEl.classList.contains("grabbed") || throwing || uiOpen()) {
+      hit = true; // 拖拽/甩抛/输入UI期间锁定全窗可交互
+    } else {
+      try {
+        const cursor = await cursorPosition();
+        const pos = await appWindow.outerPosition();
+        const size = await appWindow.outerSize();
+        const inWin =
+          cursor.x >= pos.x &&
+          cursor.x <= pos.x + size.width &&
+          cursor.y >= pos.y &&
+          cursor.y <= pos.y + size.height;
+        hit = false;
+        if (inWin) {
+          const lx = (cursor.x - pos.x) / scaleFactor;
+          const ly = (cursor.y - pos.y) / scaleFactor;
+          // 宠物视觉矩形(含大小缩放)
+          const img = petEl.querySelector("#pet-anim");
+          if (img) {
+            const r = img.getBoundingClientRect();
+            if (lx >= r.left - 6 && lx <= r.right + 6 && ly >= r.top - 6 && ly <= r.bottom + 4) {
+              hit = true;
+            }
+          }
+          // 名牌
+          if (!hit) {
+            const hr = hudEl.getBoundingClientRect();
+            if (lx >= hr.left && lx <= hr.right && ly >= hr.top && ly <= hr.bottom) {
+              hit = true;
+            }
+          }
+        }
+      } catch {
+        return; // API 失败保持现状
+      }
+    }
+    const ignore = !hit;
+    if (ignore !== lastIgnore) {
+      lastIgnore = ignore;
+      appWindow.setIgnoreCursorEvents(ignore).catch(() => {
+        /* ignore */
+      });
+    }
+  }
+
+  window.setInterval(updateHitTest, 120);
 
   // 待办提醒循环
   window.setInterval(checkTodoReminders, 60_000);
