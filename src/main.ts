@@ -244,7 +244,7 @@ function feed(foodId: string) {
 function showSpeech(text: string, thinking = false) {
   exclusiveKeep("speech");
   // 超长主动截断并提示(避免高度上限无声丢失)
-  const MAX_CHARS = 150;
+  const MAX_CHARS = 200;
   let shown = text;
   if (text.length > MAX_CHARS) {
     shown = `${text.slice(0, MAX_CHARS)}…（还有 ${text.length - MAX_CHARS} 字）`;
@@ -533,7 +533,7 @@ async function walkStep() {
   let x = pos.x / scaleFactor;
   let y = pos.y / scaleFactor;
   const W = 240;
-  const H = 340;
+  const H = 420;
 
   if (restTicks > 0) {
     // 停留: 静止播 idle; 最后时刻选好新方向, 下一帧才起步(不闪走路动画)
@@ -671,7 +671,7 @@ async function throwStep() {
   let x = pos.x / scaleFactor;
   let y = pos.y / scaleFactor;
   const W = 240;
-  const H = 340;
+  const H = 420;
 
   // 重力 + 水平摩擦
   throwVY += 0.05;

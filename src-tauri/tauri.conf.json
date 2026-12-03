@@ -16,7 +16,7 @@
         "label": "main",
         "title": "桌面宠物",
         "width": 240,
-        "height": 340,
+        "height": 420,
         "transparent": true,
         "decorations": false,
         "alwaysOnTop": true,
