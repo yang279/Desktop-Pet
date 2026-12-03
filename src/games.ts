@@ -46,6 +46,7 @@ class ChaseGame {
 
   stop() {
     cancelAnimationFrame(this.raf);
+    this.raf = 0; // 置零防止 loop 继续自旋
     clearInterval(this.cursorPoll);
     this.ctx.onMove(0);
   }
@@ -54,13 +55,32 @@ class ChaseGame {
     this.raf = requestAnimationFrame(async () => {
       try {
         const pos = await appWindow.outerPosition();
+        // 工作区边界(防窗口追鼠标飞出屏幕)
+        const monitor = await currentMonitor();
+        if (monitor) this.scaleFactor = monitor.scaleFactor;
+        const wa = monitor
+          ? {
+              left: monitor.workArea.position.x / this.scaleFactor,
+              top: monitor.workArea.position.y / this.scaleFactor,
+              w: monitor.workArea.size.width / this.scaleFactor,
+              h: monitor.workArea.size.height / this.scaleFactor,
+            }
+          : { left: 0, top: 0, w: 1440, h: 900 };
+
         // 目标: 鼠标全局位置(逻辑坐标) - 窗口中心偏移, 让猪中心贴鼠标
         const cxLogical = this.mouse.x / this.scaleFactor;
         const cyLogical = this.mouse.y / this.scaleFactor;
         const winXLogical = pos.x / this.scaleFactor;
         const winYLogical = pos.y / this.scaleFactor;
-        const targetX = cxLogical - (WIN_W / 2);
-        const targetY = cyLogical - (WIN_H * 0.72); // 猪在窗口偏下, 目标点对猪身
+        // 目标点也钳制到工作区内(鼠标贴边时窗口不出屏)
+        const targetX = Math.min(
+          Math.max(cxLogical - (WIN_W / 2), wa.left),
+          wa.left + wa.w - WIN_W
+        );
+        const targetY = Math.min(
+          Math.max(cyLogical - (WIN_H * 0.72), wa.top),
+          wa.top + wa.h - WIN_H
+        );
 
         const dx = targetX - winXLogical;
         const dy = targetY - winYLogical;
@@ -73,8 +93,8 @@ class ChaseGame {
         if (dist > 6 && Math.abs(dx) > 2) {
           this.vx = (dx / dist) * speed;
           this.vy = (dy / dist) * speed;
-          const nx = winXLogical + this.vx;
-          const ny = winYLogical + this.vy;
+          const nx = Math.min(Math.max(winXLogical + this.vx, wa.left), wa.left + wa.w - WIN_W);
+          const ny = Math.min(Math.max(winYLogical + this.vy, wa.top), wa.top + wa.h - WIN_H);
           await appWindow.setPosition(
             new LogicalPosition(Math.round(nx), Math.round(ny))
           );
@@ -139,6 +159,7 @@ class CatchGame {
 
   stop() {
     cancelAnimationFrame(this.raf);
+    this.raf = 0; // 置零防止 loop 继续自旋
     clearInterval(this.spawner);
     this.foods.forEach((f) => f.el.remove());
     this.foods = [];
