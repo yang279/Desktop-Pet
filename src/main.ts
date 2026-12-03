@@ -79,6 +79,25 @@ let speechTimer: number | undefined;
 let idleTimer: number | undefined;
 let walkInFlight = false;
 let resumeWalkAfterDrag = false;
+let walkResumeTimer: number | undefined;
+
+/** 延迟恢复散步(落地动画收尾后再走); 抓住/甩抛/游戏中到点不启动 */
+function scheduleWalkResume(delay: number) {
+  clearTimeout(walkResumeTimer);
+  walkResumeTimer = window.setTimeout(() => {
+    walkResumeTimer = undefined;
+    if (petEl.classList.contains("grabbed") || throwing || gameMode !== "none") return;
+    if (localStorage.getItem("walking") !== "off") startWalk();
+  }, delay);
+}
+
+/** 取消挂起的恢复; 返回是否存在"本将要恢复散步"的意图(转交拖拽标志) */
+function cancelWalkResume(): boolean {
+  const had = walkResumeTimer !== undefined;
+  clearTimeout(walkResumeTimer);
+  walkResumeTimer = undefined;
+  return had;
+}
 
 function loadNames(): Record<string, string> {
   try {
@@ -635,7 +654,7 @@ function toggleGame(mode: Exclude<GameMode, "none">) {
 }
 
 function startGame(mode: Exclude<GameMode, "none">) {
-  resumeWalkAfterDrag = walking;
+  resumeWalkAfterDrag = walking || cancelWalkResume();
   if (walking) stopWalk();
   gameInstance = createGame(mode, {
     scaleFactor: () => scaleFactor,
@@ -659,7 +678,7 @@ function startGame(mode: Exclude<GameMode, "none">) {
     gameMode = mode;
     gameInstance.start();
     showSpeech(
-      mode === "chase" ? "来逗我呀～ 🎮（Esc 退出）" : "接住掉落的食物！🥕（30 秒，Esc 退出）"
+      mode === "chase" ? "别让我碰到你的鼠标！🐷（碰到就结束，Esc 退出）" : "接住掉落的食物！🥕（30 秒，Esc 退出）"
     );
   }
 }
@@ -677,9 +696,7 @@ function stopGame(showSummary: boolean) {
   setAnim("idle");
   if (resumeWalkAfterDrag) {
     resumeWalkAfterDrag = false;
-    window.setTimeout(() => {
-      if (localStorage.getItem("walking") !== "off" && gameMode === "none") startWalk();
-    }, 800);
+    scheduleWalkResume(800);
   }
 }
 
@@ -830,9 +847,7 @@ function endThrow() {
   window.setTimeout(() => petEl.classList.remove("dropped"), 500);
   if (resumeWalkAfterDrag) {
     resumeWalkAfterDrag = false;
-    window.setTimeout(() => {
-      if (localStorage.getItem("walking") !== "off" && gameMode === "none") startWalk();
-    }, 700);
+    scheduleWalkResume(700);
   }
 }
 
@@ -924,9 +939,11 @@ window.addEventListener("DOMContentLoaded", () => {
     if (throwing) {
       // 甩抛途中被抓住: 立即停物理交给拖拽(保留散步恢复标志不被覆盖)
       cancelThrow();
+      if (cancelWalkResume()) resumeWalkAfterDrag = true;
     } else {
       // 拖拽期间暂停散步：系统拖拽与散步定时器同时改窗口位置会互相打架（抽动）
-      resumeWalkAfterDrag = walking;
+      // 同步取消挂起的"落地后恢复散步"定时器, 防止拖拽途中到点触发散步
+      resumeWalkAfterDrag = walking || cancelWalkResume();
       if (walking) stopWalk();
     }
     // 拖拽开始: 收起所有浮层(气泡/输入框/清单)
@@ -965,9 +982,7 @@ window.addEventListener("DOMContentLoaded", () => {
     // 落地弹跳结束后恢复散步
     if (resumeWalkAfterDrag) {
       resumeWalkAfterDrag = false;
-      window.setTimeout(() => {
-        if (localStorage.getItem("walking") !== "off" && gameMode === "none") startWalk();
-      }, 650);
+      scheduleWalkResume(650);
     }
   });
 

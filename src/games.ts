@@ -25,8 +25,6 @@ class ChaseGame {
   private mouse = { x: 0, y: 0 };
   private vx = 0;
   private vy = 0;
-  private lastCatchAt = 0;
-  private catchCount = 0;
   private scaleFactor = 1;
 
   constructor(private ctx: GameCtx) {}
@@ -103,16 +101,16 @@ class ChaseGame {
           this.ctx.onMove(0);
         }
 
-        // 抓到: 距离近 + 冷却
+        // 碰到鼠标 = 游戏结束(躲猫猫玩法: 不让猪摸到鼠标)
         const catchDist = Math.hypot(
           cxLogical - (winXLogical + WIN_W / 2),
           cyLogical - (winYLogical + WIN_H * 0.72)
         );
-        const now = Date.now();
-        if (catchDist < 50 && now - this.lastCatchAt > 2000) {
-          this.lastCatchAt = now;
-          this.catchCount += 1;
+        if (catchDist < 50) {
           this.ctx.pokeFx();
+          this.stop();
+          this.ctx.onEnd("嘿嘿～抓到你啦！🐷✨ 不许再让我碰到鼠标～");
+          return;
         }
       } catch {
         /* ignore */
@@ -122,7 +120,7 @@ class ChaseGame {
   };
 
   summary() {
-    return `逗弄结束～扑到了 ${this.catchCount} 次`;
+    return "逗弄结束～下次再陪我玩呀 🐷";
   }
 }
 
