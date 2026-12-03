@@ -243,14 +243,20 @@ function feed(foodId: string) {
 
 function showSpeech(text: string, thinking = false) {
   exclusiveKeep("speech");
-  speechBubbleEl.textContent = text;
+  // 超长主动截断并提示(避免高度上限无声丢失)
+  const MAX_CHARS = 150;
+  let shown = text;
+  if (text.length > MAX_CHARS) {
+    shown = `${text.slice(0, MAX_CHARS)}…（还有 ${text.length - MAX_CHARS} 字）`;
+  }
+  speechBubbleEl.textContent = shown;
   speechBubbleEl.classList.toggle("thinking", thinking);
   speechBubbleEl.classList.remove("hidden");
   if (speechTimer) clearTimeout(speechTimer);
   if (!thinking) {
     speechTimer = window.setTimeout(
       () => speechBubbleEl.classList.add("hidden"),
-      Math.max(4000, text.length * 300)
+      Math.min(30000, Math.max(4000, shown.length * 300))
     );
   }
 }

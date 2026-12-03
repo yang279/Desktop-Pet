@@ -246,7 +246,7 @@ body {
 #speech-bubble {
   position: absolute;
   bottom: 200px;
-  max-height: 128px;
+  max-height: 140px;
   overflow: hidden;
   pointer-events: none;
   left: 50%;
