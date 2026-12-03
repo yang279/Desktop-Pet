@@ -78,6 +78,70 @@ async fn chat(req: ChatRequest) -> Result<String, String> {
         .ok_or_else(|| "响应中没有 content".to_string())
 }
 
+#[derive(serde::Serialize)]
+struct WeatherInfo {
+    city: String,
+    temperature: f64,
+    description: String,
+    windspeed: f64,
+}
+
+fn weather_desc(code: i64) -> &'static str {
+    match code {
+        0 => "晴 ☀️",
+        1 | 2 => "多云 ⛅",
+        3 => "阴 ☁️",
+        45 | 48 => "雾 🌫️",
+        51..=57 => "毛毛雨 🌦️",
+        61..=67 => "雨 🌧️",
+        71..=77 => "雪 ❄️",
+        80..=82 => "阵雨 🌧️",
+        85 | 86 => "阵雪 ❄️",
+        95..=99 => "雷雨 ⛈️",
+        _ => "未知天气",
+    }
+}
+
+#[tauri::command]
+async fn weather() -> Result<WeatherInfo, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(12))
+        .build()
+        .map_err(|e| e.to_string())?;
+    // IP 粗定位(免 key)
+    let loc: serde_json::Value = client
+        .get("https://ipapi.co/json/")
+        .send()
+        .await
+        .map_err(|e| format!("定位失败: {}", truncate(&e.to_string(), 80)))?
+        .json()
+        .await
+        .map_err(|e| format!("定位解析失败: {}", e))?;
+    let lat = loc["latitude"].as_f64().ok_or("定位失败(无经纬度)")?;
+    let lon = loc["longitude"].as_f64().ok_or("定位失败(无经纬度)")?;
+    let city = loc["city"].as_str().unwrap_or("未知城市").to_string();
+    // Open-Meteo 免 key
+    let url = format!(
+        "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&current_weather=true",
+        lat, lon
+    );
+    let w: serde_json::Value = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("天气请求失败: {}", truncate(&e.to_string(), 80)))?
+        .json()
+        .await
+        .map_err(|e| format!("天气解析失败: {}", e))?;
+    let cw = &w["current_weather"];
+    Ok(WeatherInfo {
+        city,
+        temperature: cw["temperature"].as_f64().unwrap_or(0.0),
+        description: weather_desc(cw["weathercode"].as_i64().unwrap_or(-1)).to_string(),
+        windspeed: cw["windspeed"].as_f64().unwrap_or(0.0),
+    })
+}
+
 #[tauri::command]
 fn show_pet_menu(app: tauri::AppHandle, window: tauri::Window) -> Result<(), String> {
     let menu = app.state::<Menu<tauri::Wry>>();
@@ -108,7 +172,7 @@ async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![chat, open_settings, show_pet_menu])
+        .invoke_handler(tauri::generate_handler![chat, open_settings, show_pet_menu, weather])
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(ActivationPolicy::Accessory);
@@ -129,6 +193,7 @@ pub fn run() {
             // ---- 托盘菜单（精简） ----
             let t_chat = MenuItem::with_id(app, "chat", "💬 聊天", true, None::<&str>)?;
             let t_settings = MenuItem::with_id(app, "settings", "⚙️ 设置", true, None::<&str>)?;
+            let t_weather = MenuItem::with_id(app, "weather", "🌤️ 查天气", true, None::<&str>)?;
             let t_toggle = MenuItem::with_id(app, "toggle", "显示 / 隐藏宠物", true, None::<&str>)?;
             let t_quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
 
@@ -137,6 +202,7 @@ pub fn run() {
                 &[
                     &t_chat,
                     &t_settings,
+                    &t_weather,
                     &PredefinedMenuItem::separator(app)?,
                     &t_toggle,
                     &t_quit,
@@ -149,6 +215,7 @@ pub fn run() {
             let c_food_cake = MenuItem::with_id(app, "feed:cake", "🍰 蛋糕 (+20饱 +5❤)", true, None::<&str>)?;
             let c_food_meat = MenuItem::with_id(app, "feed:meat", "🍖 肉 (+30饱 +3❤)", true, None::<&str>)?;
             let c_chat = MenuItem::with_id(app, "chat", "💬 聊天", true, None::<&str>)?;
+            let c_weather = MenuItem::with_id(app, "weather", "🌤️ 查天气", true, None::<&str>)?;
             let c_quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
 
             let context_menu = Menu::with_items(
@@ -160,6 +227,7 @@ pub fn run() {
                     &c_food_meat,
                     &PredefinedMenuItem::separator(app)?,
                     &c_chat,
+                    &c_weather,
                     &PredefinedMenuItem::separator(app)?,
                     &c_quit,
                 ],

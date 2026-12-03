@@ -181,10 +181,40 @@ function showSpeech(text: string, thinking = false) {
   }
 }
 
+interface WeatherInfo {
+  city: string;
+  temperature: number;
+  description: string;
+  windspeed: number;
+}
+
+let lastWeather: { at: number; info: WeatherInfo } | null = null;
+
+async function queryWeather(manual = true) {
+  try {
+    const info = await invoke<WeatherInfo>("weather");
+    lastWeather = { at: Date.now(), info };
+    if (manual) {
+      showSpeech(
+        `${info.city} · ${info.temperature}°C ${info.description}，风速 ${info.windspeed}km/h`
+      );
+      spawnEmoji("🌤️");
+    }
+    return info;
+  } catch (e) {
+    if (manual) showSpeech(`查不到天气啦：${String(e).slice(0, 60)}`);
+    return null;
+  }
+}
+
 /* ---- 聊天 ---- */
 
 function buildMessages(history: ChatMsg[]): ChatMsg[] {
-  const sys = `${aiConfig.systemPrompt}\n你的名字：${displayName(currentPet.id)}（一只${currentPet.name}）。`;
+  let sys = `${aiConfig.systemPrompt}\n你的名字：${displayName(currentPet.id)}（一只${currentPet.name}）。`;
+  if (lastWeather && Date.now() - lastWeather.at < 30 * 60 * 1000) {
+    const w = lastWeather.info;
+    sys += `\n当前天气：${w.city} ${w.temperature}°C，${w.description}。（聊天时可自然提及天气）`;
+  }
   return [{ role: "system", content: sys }, ...history];
 }
 
@@ -518,6 +548,10 @@ window.addEventListener("DOMContentLoaded", () => {
     } else if (id === "chat") {
       await appWindow.show();
       openChat();
+    } else if (id === "weather") {
+      await appWindow.show();
+      showSpeech("（抬头看天中…）", true);
+      queryWeather(true);
     } else if (id === "settings") {
       invoke("open_settings").catch(() => {
         /* ignore */
