@@ -435,9 +435,13 @@ async function getBounds() {
   const monitor = await currentMonitor();
   if (!monitor) return null;
   scaleFactor = monitor.scaleFactor;
+  // 工作区(排除菜单栏/Dock), 猪不会飞进系统区域
+  const wa = monitor.workArea;
   return {
-    w: monitor.size.width / scaleFactor,
-    h: monitor.size.height / scaleFactor,
+    left: wa.position.x / scaleFactor,
+    top: wa.position.y / scaleFactor,
+    w: wa.size.width / scaleFactor,
+    h: wa.size.height / scaleFactor,
   };
 }
 
@@ -452,17 +456,20 @@ function setVelFromAngle() {
   velY = Math.sin(walkAngle) * walkSpeed;
 }
 
-function newDirection(x: number, y: number, bounds: { w: number; h: number }) {
+function newDirection(x: number, y: number, bounds: { left: number; top: number; w: number; h: number }) {
   // 水平为主的散步: 随机朝左/右 ±50°, 保证明显横向移动
   const base = Math.random() < 0.5 ? 0 : Math.PI;
   walkAngle = base + (Math.random() - 0.5) * (Math.PI * 50) / 180;
   walkSpeed = 0.5 + Math.random() * 0.7;
-  // 靠近边缘时方向偏向屏幕中心
+  // 靠近边缘时方向偏向工作区中心
   const W = 240, H = 240;
-  const nearL = x < 100, nearR = x > bounds.w - W - 100;
-  const nearT = y < 100, nearB = y > bounds.h - H - 100;
+  const nearL = x < bounds.left + 100;
+  const nearR = x > bounds.left + bounds.w - W - 100;
+  const nearT = y < bounds.top + 100;
+  const nearB = y > bounds.top + bounds.h - H - 100;
   if (nearL || nearR || nearT || nearB) {
-    const cx = (bounds.w - W) / 2, cy = (bounds.h - H) / 2;
+    const cx = bounds.left + (bounds.w - W) / 2;
+    const cy = bounds.top + (bounds.h - H) / 2;
     const toCenter = Math.atan2(cy - y, cx - x);
     walkAngle = walkAngle * 0.5 + toCenter * 0.5;
   }
@@ -501,12 +508,17 @@ async function walkStep() {
     // 随机小憩 1~4 秒
     restTicks = 25 + Math.floor(Math.random() * 75);
     resting = true;
-  } else if (x <= 4 || y <= 4 || x + W >= bounds.w - 4 || y + H >= bounds.h - 4) {
-    // 贴边: 停下, 下次出发会被拉向屏幕中心
+  } else if (
+    x <= bounds.left + 4 ||
+    y <= bounds.top + 4 ||
+    x + W >= bounds.left + bounds.w - 4 ||
+    y + H >= bounds.top + bounds.h - 4
+  ) {
+    // 贴边: 停下, 下次出发会被拉向工作区中心
     restTicks = 15 + Math.floor(Math.random() * 40);
     resting = true;
-    x = Math.min(Math.max(x, 4), bounds.w - W - 4);
-    y = Math.min(Math.max(y, 4), bounds.h - H - 4);
+    x = Math.min(Math.max(x, bounds.left + 4), bounds.left + bounds.w - W - 4);
+    y = Math.min(Math.max(y, bounds.top + 4), bounds.top + bounds.h - H - 4);
   }
 
   if (resting) {
@@ -614,25 +626,25 @@ async function throwStep() {
   x += throwVX;
   y += throwVY;
 
-  // 边缘反弹: 保留更多能量 + 最小反弹速度(防贴墙滑落), 有弹感
+  // 边缘反弹(工作区边界: 菜单栏/Dock 之外): 保留更多能量 + 最小反弹速度, 有弹感
   let bounced = false;
-  if (x <= 4) {
-    x = 4;
+  if (x <= bounds.left + 4) {
+    x = bounds.left + 4;
     throwVX = Math.max(Math.abs(throwVX) * 0.72, 0.8);
     bounced = true;
   }
-  if (x + W >= bounds.w - 4) {
-    x = bounds.w - W - 4;
+  if (x + W >= bounds.left + bounds.w - 4) {
+    x = bounds.left + bounds.w - W - 4;
     throwVX = -Math.max(Math.abs(throwVX) * 0.72, 0.8);
     bounced = true;
   }
-  if (y <= 4) {
-    y = 4;
+  if (y <= bounds.top + 4) {
+    y = bounds.top + 4;
     throwVY = Math.max(Math.abs(throwVY) * 0.7, 0.8);
     bounced = true;
   }
-  if (y + H >= bounds.h - 4) {
-    y = bounds.h - H - 4;
+  if (y + H >= bounds.top + bounds.h - 4) {
+    y = bounds.top + bounds.h - H - 4;
     if (Math.hypot(throwVX, throwVY) > 1.2) {
       // 还有能量: 弹起(最小弹跳速度, 肉眼可见)
       throwVY = -Math.max(Math.abs(throwVY) * 0.62, 1.0);
@@ -642,9 +654,12 @@ async function throwStep() {
     bounced = true;
   }
 
+  // 被抓住的瞬间彻底静止: 连这一步位移都不执行
+  if (!throwing) return;
+
   await appWindow.setPosition(new LogicalPosition(Math.round(x), Math.round(y)));
 
-  // 途中被抓住(cancelThrow)后, 本轮不再有后续动作
+  // await 间隙也可能被抓住
   if (!throwing) return;
 
   if (bounced) {
@@ -655,7 +670,7 @@ async function throwStep() {
 
   // 落地静止: 速度耗尽且贴底/反弹后过小
   const slow = Math.hypot(throwVX, throwVY) < 0.35;
-  const onGround = y + H >= bounds.h - 6;
+  const onGround = y + H >= bounds.top + bounds.h - 6;
   if ((slow && onGround) || (bounced && slow) || Math.hypot(throwVX, throwVY) < 0.15) {
     endThrow();
   }
