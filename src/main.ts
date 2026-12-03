@@ -100,8 +100,26 @@ let extrasEnabled = false;
 let extraTimer: number | undefined;
 let extraUntil = 0;
 
+const PET_BODY_RATIO = 260 / 320; // 素材中猪高/画布高(底对齐), 用于定位视觉头顶
+
+/** 名牌动态贴头: 按宠物实际视觉矩形(含缩放)定位, 任意大小档都贴合 */
+function positionHud() {
+  const img = petEl.querySelector("#pet-anim");
+  if (!img) return;
+  const r = img.getBoundingClientRect();
+  // 猪头顶 = 视觉矩形底 - 猪高(矩形高 × 身体比例), 素材底对齐
+  const headTop = r.bottom - r.height * PET_BODY_RATIO;
+  const hudH = hudEl.offsetHeight || 22;
+  const top = Math.max(4, headTop - hudH - 2);
+  hudEl.style.top = `${top}px`;
+  // 气泡底 = 名牌顶 - 8px
+  const winH = window.innerHeight;
+  speechBubbleEl.style.bottom = `${winH - top + 8}px`;
+}
+
 function renderPet() {
   petEl.innerHTML = `<div class="pet-body"><img id="pet-anim" src="${currentPet.anims[animState as keyof typeof currentPet.anims]}" alt="${currentPet.name}" draggable="false" /></div>`;
+  requestAnimationFrame(positionHud);
 }
 
 function setAnim(state: AnimState) {
@@ -137,6 +155,7 @@ function scheduleExtras() {
 function applySize() {
   const body = petEl.querySelector<HTMLElement>(".pet-body");
   if (body) body.style.transform = `scale(${SIZES[sizeIdx].value})`;
+  requestAnimationFrame(positionHud);
 }
 
 function poke() {
@@ -890,15 +909,39 @@ window.addEventListener("DOMContentLoaded", () => {
 
   /* ---- 点击穿透: 只有宠物本体/名牌/打开的UI可交互, 窗口空白区域穿透到桌面 ---- */
   let lastIgnore: boolean | null = null;
+  let offPetSince = 0; // 鼠标离开宠物区的起始时刻(迟滞穿透)
 
   const uiOpen = () =>
     !chatBoxEl.classList.contains("hidden") ||
     !todoBoxEl.classList.contains("hidden") ||
     !todoListBoxEl.classList.contains("hidden");
 
+  const dragging = () =>
+    petEl.classList.contains("grabbed") || trackingMove || downPos !== null;
+
   async function updateHitTest() {
+    // 断拖兜底: 拖拽采样中但鼠标已在窗口外且窗口 400ms 没动 → mouseup 丢失, 自愈收尾
+    if (trackingMove && moveTrail.length > 0 && Date.now() - moveTrail[moveTrail.length - 1].t > 400) {
+      try {
+        const c = await cursorPosition();
+        const p = await appWindow.outerPosition();
+        const s = await appWindow.outerSize();
+        const out =
+          c.x < p.x || c.x > p.x + s.width || c.y < p.y || c.y > p.y + s.height;
+        if (out) {
+          petEl.classList.remove("grabbed");
+          trackingMove = false;
+          downPos = null;
+          petEl.classList.add("dropped");
+          window.setTimeout(() => petEl.classList.remove("dropped"), 500);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
     let hit: boolean;
-    if (petEl.classList.contains("grabbed") || throwing || uiOpen()) {
+    if (dragging() || throwing || uiOpen()) {
       hit = true; // 拖拽/甩抛/输入UI期间锁定全窗可交互
     } else {
       try {
@@ -930,6 +973,15 @@ window.addEventListener("DOMContentLoaded", () => {
             }
           }
         }
+        // 迟滞: 鼠标离开宠物区后保持可交互 300ms, 快速划过空白再回来按住不会脱手
+        if (hit) {
+          offPetSince = 0;
+        } else if (!offPetSince) {
+          offPetSince = Date.now();
+        }
+        if (offPetSince && Date.now() - offPetSince < 300) {
+          hit = true;
+        }
       } catch {
         return; // API 失败保持现状
       }
@@ -943,7 +995,7 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  window.setInterval(updateHitTest, 120);
+  window.setInterval(updateHitTest, 80);
 
   // 待办提醒循环
   window.setInterval(checkTodoReminders, 60_000);
