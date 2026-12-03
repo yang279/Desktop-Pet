@@ -72,7 +72,7 @@ function fill() {
   aiBaseUrl.value = cfg.baseUrl || DEFAULT_AI_CONFIG.baseUrl;
   aiKey.value = cfg.apiKey;
   aiModel.value = cfg.model || DEFAULT_AI_CONFIG.model;
-  aiPrompt.value = cfg.systemPrompt || DEFAULT_AI_CONFIG.systemPrompt;
+  aiPrompt.value = cfg.assistPrompt || "";
 }
 
 sizePicker.addEventListener("click", (e) => {
@@ -108,7 +108,7 @@ async function save() {
   cfg.baseUrl = aiBaseUrl.value.trim() || DEFAULT_AI_CONFIG.baseUrl;
   cfg.apiKey = aiKey.value.trim();
   cfg.model = aiModel.value.trim() || DEFAULT_AI_CONFIG.model;
-  cfg.systemPrompt = aiPrompt.value.trim() || DEFAULT_AI_CONFIG.systemPrompt;
+  cfg.assistPrompt = aiPrompt.value.trim(); // saveAIConfig 内会清洗限长
   saveAIConfig(cfg);
 
   saveHint.textContent = "已保存 ✓";
