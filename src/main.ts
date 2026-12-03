@@ -572,6 +572,8 @@ let throwTimer: number | undefined;
 let throwVX = 0;
 let throwVY = 0;
 let throwInFlight = false;
+let bounceCount = 0; // 连续触底弹跳次数(超限取消最小弹跳, 自然衰减停止)
+let lastBounceFx = 0; // 撞击特效节流时间戳
 
 function releaseVelocity(): { x: number; y: number } {
   const now = Date.now();
@@ -595,6 +597,8 @@ function startThrow(vx: number, vy: number): boolean {
   if (throwing) return true;
   if (Math.hypot(vx, vy) < 1.6) return false; // 速度太小, 视为普通放置
   throwing = true;
+  bounceCount = 0;
+  lastBounceFx = 0;
   throwVX = vx;
   throwVY = vy;
   throwTimer = window.setInterval(() => {
@@ -645,11 +649,12 @@ async function throwStep() {
   }
   if (y + H >= bounds.top + bounds.h - 4) {
     y = bounds.top + bounds.h - H - 4;
-    if (Math.hypot(throwVX, throwVY) > 1.2) {
-      // 还有能量: 弹起(最小弹跳速度, 肉眼可见)
+    bounceCount += 1;
+    if (Math.hypot(throwVX, throwVY) > 1.2 && bounceCount <= 3) {
+      // 前 3 次: 有能量就弹起(最小弹跳速度, 肉眼可见)
       throwVY = -Math.max(Math.abs(throwVY) * 0.62, 1.0);
     } else {
-      throwVY = 0; // 能量耗尽: 贴地滑行至停
+      throwVY = 0; // 弹跳超限或能量耗尽: 贴地滑行至停
     }
     bounced = true;
   }
@@ -662,16 +667,18 @@ async function throwStep() {
   // await 间隙也可能被抓住
   if (!throwing) return;
 
-  if (bounced) {
-    // 撞击反馈: Q 弹动画 + 星星特效
+  if (bounced && Date.now() - lastBounceFx > 300) {
+    // 撞击反馈(节流): Q 弹动画 + 星星特效
+    lastBounceFx = Date.now();
     poke();
     spawnEmoji("💫");
   }
 
-  // 落地静止: 速度耗尽且贴底/反弹后过小
-  const slow = Math.hypot(throwVX, throwVY) < 0.35;
+  // 落地静止: 低速贴地(含最小弹跳低速兜底) / 速度耗尽
+  const speed = Math.hypot(throwVX, throwVY);
+  const slow = speed < 0.35;
   const onGround = y + H >= bounds.top + bounds.h - 6;
-  if ((slow && onGround) || (bounced && slow) || Math.hypot(throwVX, throwVY) < 0.15) {
+  if ((slow && onGround) || (onGround && speed < 1.3 && bounceCount >= 3) || speed < 0.15) {
     endThrow();
   }
 }
@@ -680,6 +687,7 @@ async function throwStep() {
 function cancelThrow() {
   if (!throwing) return;
   throwing = false;
+  bounceCount = 0;
   if (throwTimer) {
     clearInterval(throwTimer);
     throwTimer = undefined;
@@ -689,6 +697,7 @@ function cancelThrow() {
 function endThrow() {
   if (!throwing) return;
   throwing = false;
+  bounceCount = 0;
   if (throwTimer) {
     clearInterval(throwTimer);
     throwTimer = undefined;
