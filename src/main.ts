@@ -678,7 +678,7 @@ function stopGame(showSummary: boolean) {
   if (resumeWalkAfterDrag) {
     resumeWalkAfterDrag = false;
     window.setTimeout(() => {
-      if (localStorage.getItem("walking") !== "off") startWalk();
+      if (localStorage.getItem("walking") !== "off" && gameMode === "none") startWalk();
     }, 800);
   }
 }
@@ -831,7 +831,7 @@ function endThrow() {
   if (resumeWalkAfterDrag) {
     resumeWalkAfterDrag = false;
     window.setTimeout(() => {
-      if (localStorage.getItem("walking") !== "off") startWalk();
+      if (localStorage.getItem("walking") !== "off" && gameMode === "none") startWalk();
     }, 700);
   }
 }
@@ -966,7 +966,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (resumeWalkAfterDrag) {
       resumeWalkAfterDrag = false;
       window.setTimeout(() => {
-        if (localStorage.getItem("walking") !== "off") startWalk();
+        if (localStorage.getItem("walking") !== "off" && gameMode === "none") startWalk();
       }, 650);
     }
   });
