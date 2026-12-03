@@ -32,6 +32,18 @@ fn truncate(s: &str, max: usize) -> String {
     }
 }
 
+/// 展开错误链(reqwest 顶层只有 "error sending request", 底层才是真实原因)
+fn err_chain(e: &dyn std::error::Error) -> String {
+    let mut s = e.to_string();
+    let mut cur = e.source();
+    while let Some(src) = cur {
+        s.push_str(" <- ");
+        s.push_str(&src.to_string());
+        cur = src.source();
+    }
+    s
+}
+
 #[tauri::command]
 async fn chat(req: ChatRequest) -> Result<String, String> {
     if req.api_key.trim().is_empty() {
@@ -62,8 +74,9 @@ async fn chat(req: ChatRequest) -> Result<String, String> {
         .send()
         .await
         .map_err(|e| {
-            eprintln!("[chat] 请求失败: {}", e);
-            format!("请求失败: {}", truncate(&e.to_string(), 160))
+            let chain = err_chain(&e);
+            eprintln!("[chat] 请求失败: {}", chain);
+            format!("请求失败: {}", truncate(&chain, 200))
         })?;
     let status = resp.status();
     let text = resp
@@ -120,7 +133,7 @@ async fn weather(city: Option<String>) -> Result<WeatherInfo, String> {
             .query(&[("name", c.as_str()), ("count", "1"), ("language", "zh")])
             .send()
             .await
-            .map_err(|e| format!("城市查询失败: {}", truncate(&e.to_string(), 80)))?
+            .map_err(|e| format!("城市查询失败: {}", truncate(&err_chain(&e), 120)))?
             .json()
             .await
             .map_err(|e| format!("城市解析失败: {}", e))?;
@@ -139,7 +152,7 @@ async fn weather(city: Option<String>) -> Result<WeatherInfo, String> {
             .get("https://ipapi.co/json/")
             .send()
             .await
-            .map_err(|e| format!("定位失败: {}", truncate(&e.to_string(), 80)))?
+            .map_err(|e| format!("定位失败: {}", truncate(&err_chain(&e), 120)))?
             .json()
             .await
             .map_err(|e| format!("定位解析失败: {}", e))?;
@@ -160,7 +173,7 @@ async fn weather(city: Option<String>) -> Result<WeatherInfo, String> {
         ])
         .send()
         .await
-        .map_err(|e| format!("天气请求失败: {}", truncate(&e.to_string(), 80)))?
+        .map_err(|e| format!("天气请求失败: {}", truncate(&err_chain(&e), 120)))?
         .json()
         .await
         .map_err(|e| format!("天气解析失败: {}", e))?;
