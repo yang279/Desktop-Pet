@@ -16,6 +16,10 @@ import {
   FREQ_RANGE,
   loadChatHistory,
   saveChatHistory,
+  loadMemory,
+  saveMemory,
+  summarizeHistory,
+  SUMMARY_THRESHOLD,
   type ChatMsg,
 } from "./ai";
 
@@ -207,10 +211,38 @@ async function queryWeather(manual = true) {
   }
 }
 
+/* ---- 长期记忆: 历史满 20 条时后台压缩为摘要, 保留最近 6 条 ---- */
+
+let summarizing = false;
+
+async function maybeSummarize() {
+  if (summarizing) return;
+  if (!aiReady(aiConfig)) return;
+  if (chatHistory.length < SUMMARY_THRESHOLD) return;
+  summarizing = true;
+  try {
+    const summary = await summarizeHistory(aiConfig, chatHistory.slice(0, -6));
+    if (summary) {
+      const old = loadMemory();
+      const merged = old ? `${old}\n${summary}` : summary;
+      saveMemory(merged.length > 1200 ? merged.slice(-1200) : merged);
+      chatHistory = chatHistory.slice(-6);
+      saveChatHistory(chatHistory);
+    }
+  } catch {
+    /* 摘要失败下次再试 */
+  }
+  summarizing = false;
+}
+
 /* ---- 聊天 ---- */
 
 function buildMessages(history: ChatMsg[]): ChatMsg[] {
   let sys = `${aiConfig.systemPrompt}\n你的名字：${displayName(currentPet.id)}（一只${currentPet.name}）。`;
+  const memory = loadMemory();
+  if (memory) {
+    sys += `\n你对用户的长期记忆：${memory}`;
+  }
   if (lastWeather && Date.now() - lastWeather.at < 30 * 60 * 1000) {
     const w = lastWeather.info;
     sys += `\n当前天气：${w.city} ${w.temperature}°C，${w.description}。（聊天时可自然提及天气）`;
@@ -241,6 +273,7 @@ async function sendChat() {
     saveChatHistory(chatHistory);
     showSpeech(reply);
     spawnHearts(1);
+    maybeSummarize(); // 后台异步压缩记忆, 不阻塞
   } catch (e) {
     chatHistory.pop();
     showSpeech(`说不了话啦：${String(e).slice(0, 80)}`);

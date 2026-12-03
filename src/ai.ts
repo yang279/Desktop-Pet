@@ -53,6 +53,8 @@ export function saveAIConfig(cfg: AIConfig) {
 /* ---- 轻量记忆: 对话历史持久化 ---- */
 
 const MAX_HISTORY = 20;
+const MEMORY_KEY = "memory_v1";
+const SUMMARY_THRESHOLD = 20; // 历史达到该条数触发摘要压缩
 
 export function loadChatHistory(): ChatMsg[] {
   try {
@@ -69,6 +71,43 @@ export function loadChatHistory(): ChatMsg[] {
 
 export function saveChatHistory(history: ChatMsg[]) {
   localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-MAX_HISTORY)));
+}
+
+/* ---- 长期记忆: LLM 自动摘要 ---- */
+
+export function loadMemory(): string {
+  return localStorage.getItem(MEMORY_KEY) || "";
+}
+
+export function saveMemory(m: string) {
+  localStorage.setItem(MEMORY_KEY, m);
+}
+
+export function clearMemory() {
+  localStorage.removeItem(MEMORY_KEY);
+  localStorage.removeItem(HISTORY_KEY);
+}
+
+export { SUMMARY_THRESHOLD };
+
+/** 把旧对话历史压缩成第三人称记忆摘要(保留用户喜好/重要事实/共同经历) */
+export async function summarizeHistory(
+  cfg: AIConfig,
+  history: ChatMsg[]
+): Promise<string | null> {
+  const transcript = history
+    .map((m) => `${m.role === "user" ? "用户" : "宠物"}: ${m.content}`)
+    .join("\n");
+  const reply = await chatWithAI(cfg, [
+    {
+      role: "system",
+      content:
+        "你是一个记忆压缩助手。把对话历史压缩成第三人称持久记忆摘要，200字以内。保留：用户喜好、重要事实、约定、宠物与用户的经历。不要保留闲聊细节。",
+    },
+    { role: "user", content: `对话历史:\n${transcript}` },
+  ]);
+  const t = reply.trim();
+  return t || null;
 }
 
 export function aiReady(cfg: AIConfig): boolean {

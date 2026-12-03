@@ -183,3 +183,17 @@ h2 {
   color: #34c759;
   font-size: 12px;
 }
+
+#clear-memory-btn {
+  border: 1px solid #ffb3b0;
+  background: #fff;
+  color: #d70015;
+  font: 12px/1 inherit;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#clear-memory-btn:hover {
+  background: #fff5f4;
+}

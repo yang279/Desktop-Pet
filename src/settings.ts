@@ -1,6 +1,6 @@
 import { emit } from "@tauri-apps/api/event";
 import { pets } from "./pets";
-import { loadAIConfig, saveAIConfig, DEFAULT_AI_CONFIG, type IdleFrequency } from "./ai";
+import { loadAIConfig, saveAIConfig, DEFAULT_AI_CONFIG, clearMemory, type IdleFrequency } from "./ai";
 
 const SIZES = [
   { label: "小", value: 0.7 },
@@ -117,6 +117,14 @@ saveBtn.addEventListener("click", () => {
   save().catch(() => {
     /* ignore */
   });
+});
+
+const clearMemoryBtn = document.querySelector<HTMLButtonElement>("#clear-memory-btn")!;
+const clearMemoryHint = document.querySelector<HTMLSpanElement>("#save-hint")!;
+clearMemoryBtn.addEventListener("click", () => {
+  clearMemory();
+  clearMemoryHint.textContent = "记忆已清除 ✓";
+  window.setTimeout(() => (clearMemoryHint.textContent = ""), 1500);
 });
 
 window.addEventListener("DOMContentLoaded", fill);
