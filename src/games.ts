@@ -131,14 +131,6 @@ class CatchGame {
     this.scaleFactor = this.ctx.scaleFactor();
     this.winPos = { x: pos.x / this.scaleFactor, y: pos.y / this.scaleFactor };
 
-    // 跟踪窗口位置(接食物靠拖窗口)
-    appWindow.onMoved((e) => {
-      this.winPos = {
-        x: e.payload.x / this.scaleFactor,
-        y: e.payload.y / this.scaleFactor,
-      };
-    });
-
     this.countdown = 30 * 1000;
     this.spawner = window.setInterval(() => this.spawnFood(), 1300);
     this.spawnFood();
@@ -168,7 +160,15 @@ class CatchGame {
     this.raf = requestAnimationFrame(async () => {
       try {
         const bounds = await currentMonitor();
+        if (bounds) this.scaleFactor = bounds.scaleFactor;
         const screenH = bounds ? bounds.size.height / this.scaleFactor : 1000;
+
+        // 关键: 每帧读窗口真实位置(不能靠 onMoved 缓存, 有延迟导致食物跟窗口走)
+        const pos = await appWindow.outerPosition();
+        this.winPos = {
+          x: pos.x / this.scaleFactor,
+          y: pos.y / this.scaleFactor,
+        };
 
         for (let i = this.foods.length - 1; i >= 0; i--) {
           const f = this.foods[i];
