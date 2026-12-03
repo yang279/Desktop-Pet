@@ -76,44 +76,7 @@ h2 {
   resize: vertical;
 }
 
-/* 宠物选择 */
-.pet-picker {
-  display: flex;
-  gap: 10px;
-}
-
-.pet-btn {
-  flex: 1;
-  border: 2px solid #e5e5ea;
-  background: #fff;
-  border-radius: 10px;
-  padding: 10px 6px;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.pet-btn:hover {
-  border-color: #c7c7cc;
-}
-
-.pet-btn.active {
-  border-color: #7c7cff;
-  background: #f2f2ff;
-}
-
-.pet-emoji {
-  font-size: 28px;
-}
-
-.pet-label {
-  font-size: 12px;
-  color: #3a3a3c;
-}
-
-/* 分段选择（大小） */
+/* 分段选择（大小 / 频率） */
 .seg {
   display: flex;
   border: 1px solid #d2d2d7;

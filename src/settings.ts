@@ -16,7 +16,6 @@ const FREQS: { v: IdleFrequency; label: string; hint: string }[] = [
 
 const NAMES_KEY = "pet_names_v1";
 
-const petPicker = document.querySelector<HTMLDivElement>("#pet-picker")!;
 const sizePicker = document.querySelector<HTMLDivElement>("#size-picker")!;
 const petNameInput = document.querySelector<HTMLInputElement>("#pet-name")!;
 const walkToggle = document.querySelector<HTMLInputElement>("#walk-toggle")!;
@@ -30,7 +29,7 @@ const aiPrompt = document.querySelector<HTMLTextAreaElement>("#ai-prompt")!;
 const saveBtn = document.querySelector<HTMLButtonElement>("#save-btn")!;
 const saveHint = document.querySelector<HTMLSpanElement>("#save-hint")!;
 
-let selectedPet = localStorage.getItem("pet") || pets[0].id;
+const PET_ID = pets[0].id;
 let selectedSize = Number(localStorage.getItem("size") ?? "1");
 let selectedFreq: IdleFrequency = loadAIConfig().idleFrequency ?? "normal";
 
@@ -51,18 +50,6 @@ function loadNames(): Record<string, string> {
   return {};
 }
 
-function renderPetPicker() {
-  petPicker.innerHTML = pets
-    .map(
-      (p) =>
-        `<button type="button" class="pet-btn${p.id === selectedPet ? " active" : ""}" data-id="${p.id}">
-          <span class="pet-emoji">${p.emoji}</span>
-          <span class="pet-label">${p.name}</span>
-        </button>`
-    )
-    .join("");
-}
-
 function renderSizePicker() {
   sizePicker.innerHTML = SIZES.map(
     (s, i) =>
@@ -71,11 +58,10 @@ function renderSizePicker() {
 }
 
 function fill() {
-  renderPetPicker();
   renderSizePicker();
   renderFreqPicker();
   const names = loadNames();
-  petNameInput.value = names[selectedPet] || "";
+  petNameInput.value = names[PET_ID] || "";
   const walking = localStorage.getItem("walking") !== "off";
   walkToggle.checked = walking;
   extrasToggle.checked = localStorage.getItem("extras") === "on";
@@ -86,15 +72,6 @@ function fill() {
   aiModel.value = cfg.model || DEFAULT_AI_CONFIG.model;
   aiPrompt.value = cfg.systemPrompt || DEFAULT_AI_CONFIG.systemPrompt;
 }
-
-petPicker.addEventListener("click", (e) => {
-  const btn = (e.target as HTMLElement).closest<HTMLElement>(".pet-btn");
-  if (!btn) return;
-  selectedPet = btn.dataset.id!;
-  const names = loadNames();
-  petNameInput.value = names[selectedPet] || "";
-  renderPetPicker();
-});
 
 sizePicker.addEventListener("click", (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLElement>(".seg-btn");
@@ -111,15 +88,15 @@ idleFreqEl.addEventListener("click", (e) => {
 });
 
 async function save() {
-  localStorage.setItem("pet", selectedPet);
+  localStorage.setItem("pet", PET_ID);
   localStorage.setItem("size", String(selectedSize));
   localStorage.setItem("walking", walkToggle.checked ? "on" : "off");
   localStorage.setItem("extras", extrasToggle.checked ? "on" : "off");
 
   const names = loadNames();
   const v = petNameInput.value.trim();
-  if (v) names[selectedPet] = v;
-  else delete names[selectedPet];
+  if (v) names[PET_ID] = v;
+  else delete names[PET_ID];
   localStorage.setItem(NAMES_KEY, JSON.stringify(names));
 
   const cfg = loadAIConfig();
