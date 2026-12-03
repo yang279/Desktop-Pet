@@ -14,6 +14,7 @@ import {
 import { pets, type Pet } from "./pets";
 import { foods } from "./foods";
 import { getState, feedPet, pokePet } from "./state";
+import { createGame, type GameMode } from "./games";
 import {
   loadTodos,
   saveTodos,
@@ -69,6 +70,8 @@ let walkTimer: number | undefined;
 let velX = 0;
 let velY = 0;
 let scaleFactor = 1;
+let gameMode: GameMode = "none";
+let gameInstance: ReturnType<typeof createGame> = null;
 let downPos: { x: number; y: number } | null = null;
 let aiConfig = loadAIConfig();
 let chatHistory: ChatMsg[] = loadChatHistory();
@@ -621,6 +624,65 @@ function stopWalk() {
   }
 }
 
+/* ---- 游戏模式: 逗弄(追鼠标) + 接食物 ---- */
+
+function toggleGame(mode: Exclude<GameMode, "none">) {
+  if (gameMode !== "none") {
+    stopGame(true);
+    if (gameMode === mode) return; // 再点同一项 = 只退出
+  }
+  startGame(mode);
+}
+
+function startGame(mode: Exclude<GameMode, "none">) {
+  resumeWalkAfterDrag = walking;
+  if (walking) stopWalk();
+  gameInstance = createGame(mode, {
+    scaleFactor: () => scaleFactor,
+    pokeFx: () => {
+      poke();
+      pokePet(currentPet.id);
+      updateHud();
+      spawnHearts(1);
+    },
+    onMove: (vx: number) => {
+      if (vx > 0.5) lastWalkDir = "walkRight";
+      else if (vx < -0.5) lastWalkDir = "walkLeft";
+      setAnim(Math.abs(vx) > 0.5 ? lastWalkDir : "idle");
+    },
+    onEnd: (summary: string) => {
+      stopGame(false);
+      showSpeech(summary);
+    },
+  });
+  if (gameInstance) {
+    gameMode = mode;
+    gameInstance.start();
+    showSpeech(
+      mode === "chase" ? "来逗我呀～ 🎮（Esc 退出）" : "接住掉落的食物！🥕（30 秒，Esc 退出）"
+    );
+  }
+}
+
+function stopGame(showSummary: boolean) {
+  if (gameInstance) {
+    if (showSummary) {
+      const summary = gameInstance.summary();
+      showSpeech(summary);
+    }
+    gameInstance.stop();
+    gameInstance = null;
+  }
+  gameMode = "none";
+  setAnim("idle");
+  if (resumeWalkAfterDrag) {
+    resumeWalkAfterDrag = false;
+    window.setTimeout(() => {
+      if (localStorage.getItem("walking") !== "off") startWalk();
+    }, 800);
+  }
+}
+
 /* ---- 甩抛惯性物理 ---- */
 
 const moveTrail: { t: number; x: number; y: number }[] = [];
@@ -823,6 +885,10 @@ window.addEventListener("DOMContentLoaded", () => {
     } else if (id === "todo-list") {
       await appWindow.show();
       openTodoList();
+    } else if (id === "game-chase") {
+      toggleGame("chase");
+    } else if (id === "game-catch") {
+      toggleGame("catch");
     } else if (id === "settings") {
       invoke("open_settings").catch(() => {
         /* ignore */
@@ -937,6 +1003,11 @@ window.addEventListener("DOMContentLoaded", () => {
     window.setTimeout(() => chatBoxEl.classList.add("hidden"), 2000);
   });
 
+  // Esc 退出游戏模式
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && gameMode !== "none") stopGame(true);
+  });
+
   // 待办输入
   todoInputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") addTodo().catch(() => {
@@ -958,7 +1029,7 @@ window.addEventListener("DOMContentLoaded", () => {
     !todoListBoxEl.classList.contains("hidden");
 
   const dragging = () =>
-    petEl.classList.contains("grabbed") || trackingMove || downPos !== null;
+    petEl.classList.contains("grabbed") || trackingMove || downPos !== null || gameMode !== "none";
 
   async function updateHitTest() {
     // 断拖兜底: 拖拽采样中但鼠标已在窗口外且窗口 400ms 没动 → mouseup 丢失, 自愈收尾

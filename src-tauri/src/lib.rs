@@ -300,6 +300,8 @@ pub fn run() {
             let c_weather = MenuItem::with_id(app, "weather", "🌤️ 查天气", true, None::<&str>)?;
             let c_todo_add = MenuItem::with_id(app, "todo-add", "📝 添加待办", true, None::<&str>)?;
             let c_todo_list = MenuItem::with_id(app, "todo-list", "📋 待办清单", true, None::<&str>)?;
+            let c_game_chase = MenuItem::with_id(app, "game-chase", "🎮 逗弄模式", true, None::<&str>)?;
+            let c_game_catch = MenuItem::with_id(app, "game-catch", "🥕 接食物", true, None::<&str>)?;
             let c_quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
 
             let context_menu = Menu::with_items(
@@ -314,6 +316,8 @@ pub fn run() {
                     &c_weather,
                     &c_todo_add,
                     &c_todo_list,
+                    &c_game_chase,
+                    &c_game_catch,
                     &PredefinedMenuItem::separator(app)?,
                     &c_quit,
                 ],
